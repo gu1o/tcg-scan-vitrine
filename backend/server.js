@@ -491,7 +491,7 @@ const DURACAO_SESSAO_DIAS = 30;
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const COOKIE_SEGURO = Boolean(TLS) || PRODUCAO; // em produção o TLS pode terminar no proxy (Fase 9)
 const VALIDADE_CODIGO_S = 60;
-const VERSAO_TERMOS = '2026-11-10'; // data da política em privacidade.html; mudou o texto → nova versão
+const VERSAO_TERMOS = '2026-11-30'; // data da política em privacidade.html; mudou o texto → nova versão
 const SENHA_MIN = 8;
 const SENHA_MAX = 200; // scrypt de um corpo de 1 MB seria CPU de graça para quem quiser derrubar
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -549,13 +549,17 @@ function montarEmail({ titulo, paragrafos, botao, nota }) {
   return { texto, html };
 }
 
-// Não espera o envio nem derruba a requisição: falha só vai para o log (sem o destinatário, que é dado pessoal)
+// Não derruba a requisição: falha só vai para o log (sem o destinatário, que é dado pessoal). As rotas não esperam;
+// a promessa (true = enviado) serve para quem envia em lote (avisarPoliticaNova).
 function enviarEmail(para, assunto, conteudo) {
   const { texto, html } = montarEmail(conteudo);
-  correio.sendMail({
+  return correio.sendMail({
     from: REMETENTE, to: para, subject: assunto, text: texto, html,
     attachments: [{ filename: 'tcg-scan.png', path: LOGO_EMAIL, cid: 'logo-tcg' }],
-  }).catch((err) => console.error(`Falha ao enviar e-mail "${assunto}":`, err.message));
+  }).then(() => true, (err) => {
+    console.error(`Falha ao enviar e-mail "${assunto}":`, err.message);
+    return false;
+  });
 }
 
 // Link de uso único (tokens_email guarda só o hash). Emitir um novo invalida o anterior do mesmo tipo.
@@ -781,7 +785,8 @@ fastify.post('/auth/logout', async (req, reply) => {
 //     → confere o state, troca o code no provedor (servidor↔provedor, com o secret), lê o usuário e:
 //       entrar/cadastrar: acha ou cria a conta e emite o NOSSO código de uso único → /?codigo= (a página faz /auth/token)
 //       vincular: liga o provedor à conta da sessão atual → /conta
-// O token do provedor só serve para ler o usuário e é descartado: nada do provedor fica guardado além de id/login/avatar.
+// O token do provedor só serve para ler o usuário e é descartado: do provedor ficam só id, login, avatar e e-mail
+// (cifrado em contas_externas, oferecido ao desconectar a Twitch de uma conta sem senha).
 // ---------------------------------------------------------------------------
 const COOKIE_OAUTH = 'oauth_estado';
 const VALIDADE_ESTADO_OAUTH_S = 600;
@@ -793,7 +798,7 @@ const PROVEDORES = {
     clientSecret: process.env.TWITCH_CLIENT_SECRET,
     urlAutorizacao: 'https://id.twitch.tv/oauth2/authorize',
     urlToken: 'https://id.twitch.tv/oauth2/token',
-    scope: '', // só id/login/nome/avatar: não precisa de scope
+    scope: 'user:read:email', // id/login/nome/avatar não pedem scope; o e-mail sim (a Twitch só devolve e-mail verificado)
     async lerUsuario(accessToken, clientId) {
       const resp = await fetch('https://api.twitch.tv/helix/users', {
         headers: { authorization: `Bearer ${accessToken}`, 'client-id': clientId },
@@ -802,7 +807,9 @@ const PROVEDORES = {
       if (!resp.ok) throw new Error(`helix/users respondeu ${resp.status}`);
       const u = (await resp.json()).data?.[0];
       if (!u) throw new Error('helix/users sem usuário');
-      return { idExterno: u.id, login: u.login, nome: u.display_name || u.login, avatar: u.profile_image_url };
+      const email = normalizarEmail(u.email);
+      return { idExterno: u.id, login: u.login, nome: u.display_name || u.login, avatar: u.profile_image_url,
+        email: REGEX_EMAIL.test(email) && email.length <= 255 ? email : null };
     },
   },
 };
@@ -870,6 +877,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
     return voltarComErro(reply, destinoErro, `Não foi possível falar com a ${provedor.nome}. Tente de novo.`);
   }
   reply.header('set-cookie', `${COOKIE_OAUTH}=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0`);
+  const emailCifrado = usuario.email ? cofre.cifrar(usuario.email) : null;
 
   const { rows: ligada } = await db.query(
     'SELECT streamer_id FROM contas_externas WHERE provedor = $1 AND id_externo = $2', [nome, usuario.idExterno]);
@@ -882,9 +890,9 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
     }
     try {
       await db.query(
-        `INSERT INTO contas_externas (provedor, id_externo, streamer_id, login) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (provedor, id_externo) DO UPDATE SET login = EXCLUDED.login`,
-        [nome, usuario.idExterno, conta.id, usuario.login]);
+        `INSERT INTO contas_externas (provedor, id_externo, streamer_id, login, email_cifrado) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (provedor, id_externo) DO UPDATE SET login = EXCLUDED.login, email_cifrado = EXCLUDED.email_cifrado`,
+        [nome, usuario.idExterno, conta.id, usuario.login, emailCifrado]);
     } catch (err) {
       if (err.code !== '23505') throw err; // UNIQUE (streamer_id, provedor): já tem outra conta desse provedor
       return voltarComErro(reply, '/conta', `Sua conta já tem outra ${provedor.nome} conectada`);
@@ -897,7 +905,8 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
   if (streamerId) {
     // Mantém login, avatar e nome em dia (o streamer pode ter trocado na Twitch). O nome só em conta criada pelo
     // provedor (sem senha): quem tem e-mail e senha escolhe o próprio nome em conta.html. O id nunca muda (vai nos links).
-    await db.query('UPDATE contas_externas SET login = $1 WHERE provedor = $2 AND id_externo = $3', [usuario.login, nome, usuario.idExterno]);
+    await db.query('UPDATE contas_externas SET login = $1, email_cifrado = $2 WHERE provedor = $3 AND id_externo = $4',
+      [usuario.login, emailCifrado, nome, usuario.idExterno]);
     await db.query(
       'UPDATE streamers SET avatar_url = $1, nome_canal = CASE WHEN senha_hash IS NULL THEN $2 ELSE nome_canal END WHERE id = $3',
       [usuario.avatar, usuario.nome.slice(0, 100), streamerId]);
@@ -923,8 +932,8 @@ async function criarContaOAuth(provedor, usuario) {
        VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING id`,
       [usuario.nome.slice(0, 100), hash, cifrada, usuario.avatar, VERSAO_TERMOS]);
     const id = rows[0].id;
-    await cliente.query('INSERT INTO contas_externas (provedor, id_externo, streamer_id, login) VALUES ($1, $2, $3, $4)',
-      [provedor, usuario.idExterno, id, usuario.login]);
+    await cliente.query('INSERT INTO contas_externas (provedor, id_externo, streamer_id, login, email_cifrado) VALUES ($1, $2, $3, $4, $5)',
+      [provedor, usuario.idExterno, id, usuario.login, usuario.email ? cofre.cifrar(usuario.email) : null]);
     await cliente.query('COMMIT');
     return id;
   } catch (err) {
@@ -940,10 +949,11 @@ fastify.get('/api/conta', async (req, reply) => {
   if (!conta) return reply.code(401).send({ erro: 'Não autenticado' });
   const status = statusConta(conta);
   const { rows: externas } = await db.query(
-    'SELECT provedor, login FROM contas_externas WHERE streamer_id = $1 ORDER BY provedor', [conta.id]);
+    'SELECT provedor, login, email_cifrado FROM contas_externas WHERE streamer_id = $1 ORDER BY provedor', [conta.id]);
   return {
     estatisticas: await estatisticasDoStreamer(conta.id),
-    contas_externas: externas,
+    // e-mail do provedor: o modal de desconectar oferece ele como e-mail da conta
+    contas_externas: externas.map(({ email_cifrado: e, ...x }) => ({ ...x, email: cofre.decifrar(e) })),
     provedores: provedoresAtivos(),
     id: conta.id, nome_canal: conta.nome_canal, email: cofre.decifrar(conta.email_cifrado),
     email_verificado: conta.email_verificado, avatar_url: conta.avatar_url, status, admin: eAdmin(conta),
@@ -1017,6 +1027,143 @@ fastify.post('/api/conta/excluir', async (req, reply) => {
     });
   }
   reply.header('set-cookie', `${COOKIE_SESSAO}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  return { ok: true };
+});
+
+// Desconectar a Twitch (doc §9.14). Conta com senha: confirma com a senha e pronto.
+// Conta sem senha (criada pela Twitch): precisa virar conta de e-mail e senha antes, senão fica sem como entrar.
+//   - e-mail = o da Twitch (já verificado por ela): aplica na hora;
+//   - e-mail novo: guarda o pedido e manda um código de 6 dígitos para ele; aplica em /desvincular/confirmar.
+// A sessão atual continua (não precisa entrar de novo). Avatar sai junto (vinha da Twitch).
+const VALIDADE_CODIGO_DESVINCULO_MIN = 15;
+const TENTATIVAS_CODIGO_DESVINCULO = 5;
+const excedeuDesvinculoPorConta = contas.criarLimitador(5, 15 * 60_000);
+const hashCodigoDesvinculo = (streamerId, codigo) => contas.sha256(`${streamerId}:${codigo}`);
+
+// Numa transação: e-mail/senha na conta (se vierem) e o vínculo apagado. 23505 = e-mail já é de outra conta.
+async function aplicarDesvinculo(streamerId, provedor, dados) {
+  const cliente = await db.connect();
+  try {
+    await cliente.query('BEGIN');
+    if (dados) {
+      await cliente.query(
+        `UPDATE streamers SET email_cifrado = $1, email_indice = $2, email_verificado = TRUE, senha_hash = $3 WHERE id = $4`,
+        [dados.email_cifrado, dados.email_indice, dados.senha_hash, streamerId]);
+    }
+    await cliente.query('UPDATE streamers SET avatar_url = NULL WHERE id = $1', [streamerId]);
+    await cliente.query('DELETE FROM contas_externas WHERE streamer_id = $1 AND provedor = $2', [streamerId, provedor]);
+    await cliente.query('DELETE FROM desvinculos_pendentes WHERE streamer_id = $1', [streamerId]);
+    await cliente.query('COMMIT');
+  } catch (err) {
+    await cliente.query('ROLLBACK');
+    throw err;
+  } finally {
+    cliente.release();
+  }
+}
+
+const ERRO_EMAIL_EM_USO = 'Este e-mail já é usado por outra conta. Escolha outro.';
+function avisarDesvinculo(email, nomeProvedor) {
+  enviarEmail(email, `${nomeProvedor} desconectada da sua conta no TCG Scan`, {
+    titulo: `${nomeProvedor} desconectada`,
+    paragrafos: [`A ${nomeProvedor} foi desconectada da sua conta. Daqui em diante, entre com este e-mail e a sua senha.`],
+    botao: { texto: 'Abrir minha conta', url: `${URL_PUBLICA}/conta` },
+    nota: 'Se não foi você, redefina a senha em "Esqueci minha senha" e escreva para contato@tcg-scan.com.',
+  });
+}
+
+fastify.post('/api/conta/desvincular', async (req, reply) => {
+  const conta = await contaDaSessao(req.headers.cookie);
+  if (!conta) return reply.code(401).send({ erro: 'Não autenticado' });
+  const { provedor: nome, senha, senha_nova: senhaNova, email: emailBruto } = req.body || {};
+  const provedor = Object.hasOwn(PROVEDORES, nome) ? PROVEDORES[nome] : null;
+  const { rows: [ligada] } = await db.query(
+    'SELECT email_cifrado FROM contas_externas WHERE streamer_id = $1 AND provedor = $2', [conta.id, nome]);
+  if (!provedor || !ligada) return reply.code(404).send({ erro: 'Esta conta não está conectada' });
+  if (excedeuDesvinculoPorConta(conta.id)) return reply.code(429).send({ erro: 'Muitas tentativas. Espere 15 minutos.' });
+
+  if (conta.tem_senha) {
+    if (typeof senha !== 'string' || senha.length > SENHA_MAX) return reply.code(400).send({ erro: 'Informe sua senha' });
+    const { rows } = await db.query('SELECT senha_hash FROM streamers WHERE id = $1', [conta.id]);
+    if (!(await contas.senhaConfere(senha, rows[0]?.senha_hash))) return reply.code(403).send({ erro: 'Senha incorreta' });
+    await aplicarDesvinculo(conta.id, nome, null);
+    const email = cofre.decifrar(conta.email_cifrado);
+    if (email) avisarDesvinculo(email, provedor.nome);
+    return { ok: true };
+  }
+
+  if (typeof senhaNova !== 'string' || senhaNova.length < SENHA_MIN || senhaNova.length > SENHA_MAX) {
+    return reply.code(400).send({ erro: `A senha precisa ter de ${SENHA_MIN} a ${SENHA_MAX} caracteres` });
+  }
+  const emailProvedor = cofre.decifrar(ligada.email_cifrado);
+  const email = emailBruto == null || emailBruto === '' ? emailProvedor : normalizarEmail(emailBruto);
+  if (!email) return reply.code(400).send({ erro: `A ${provedor.nome} não informou um e-mail. Informe um e-mail.` });
+  if (email.length > 255 || !REGEX_EMAIL.test(email)) return reply.code(400).send({ erro: 'E-mail inválido' });
+  const indice = cofre.indice(email);
+  // Conta logada pedindo: dizer que o e-mail está em uso não ajuda quem quer descobrir contas (limite acima)
+  const { rows: emUso } = await db.query('SELECT 1 FROM streamers WHERE email_indice = $1 AND id <> $2', [indice, conta.id]);
+  if (emUso.length) return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
+  const dados = { email_cifrado: cofre.cifrar(email), email_indice: indice, senha_hash: await contas.hashSenha(senhaNova) };
+
+  if (email === emailProvedor) { // a Twitch só informa e-mail verificado: não precisa de código
+    try {
+      await aplicarDesvinculo(conta.id, nome, dados);
+    } catch (err) {
+      if (err.code === '23505') return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
+      throw err;
+    }
+    avisarDesvinculo(email, provedor.nome);
+    return { ok: true };
+  }
+
+  const codigo = String(crypto.randomInt(1_000_000)).padStart(6, '0');
+  await db.query(
+    `INSERT INTO desvinculos_pendentes (streamer_id, provedor, email_cifrado, email_indice, senha_hash, codigo_hash, expira_em)
+     VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP + make_interval(mins => $7))
+     ON CONFLICT (streamer_id) DO UPDATE SET provedor = EXCLUDED.provedor, email_cifrado = EXCLUDED.email_cifrado,
+       email_indice = EXCLUDED.email_indice, senha_hash = EXCLUDED.senha_hash, codigo_hash = EXCLUDED.codigo_hash,
+       tentativas = 0, expira_em = EXCLUDED.expira_em`,
+    [conta.id, nome, dados.email_cifrado, indice, dados.senha_hash, hashCodigoDesvinculo(conta.id, codigo),
+      VALIDADE_CODIGO_DESVINCULO_MIN]);
+  enviarEmail(email, `Seu código no TCG Scan: ${codigo}`, {
+    titulo: 'Confirme seu novo e-mail',
+    paragrafos: [
+      `Para desconectar a ${provedor.nome} e passar a entrar com este e-mail e senha, digite este código na página da sua conta:`,
+      codigo,
+      `O código vale por ${VALIDADE_CODIGO_DESVINCULO_MIN} minutos.`,
+    ],
+    nota: 'Se você não pediu, ignore este e-mail: nada muda na conta.',
+  });
+  return reply.code(202).send({ pendente: true, email });
+});
+
+fastify.post('/api/conta/desvincular/confirmar', async (req, reply) => {
+  const conta = await contaDaSessao(req.headers.cookie);
+  if (!conta) return reply.code(401).send({ erro: 'Não autenticado' });
+  const codigo = typeof req.body?.codigo === 'string' ? req.body.codigo.replace(/\D/g, '') : '';
+  // Conta a tentativa antes de comparar: dois pedidos ao mesmo tempo não passam do limite
+  const { rows: [pedido] } = await db.query(
+    `UPDATE desvinculos_pendentes SET tentativas = tentativas + 1
+     WHERE streamer_id = $1 AND expira_em > CURRENT_TIMESTAMP AND tentativas < $2
+     RETURNING provedor, email_cifrado, email_indice, senha_hash, codigo_hash`, [conta.id, TENTATIVAS_CODIGO_DESVINCULO]);
+  if (!pedido) {
+    await db.query('DELETE FROM desvinculos_pendentes WHERE streamer_id = $1', [conta.id]);
+    return reply.code(410).send({ erro: 'Código expirado ou com tentativas demais. Peça para desconectar de novo.' });
+  }
+  const certo = codigo.length === 6 && crypto.timingSafeEqual(
+    Buffer.from(hashCodigoDesvinculo(conta.id, codigo)), Buffer.from(pedido.codigo_hash));
+  if (!certo) return reply.code(400).send({ erro: 'Código incorreto' });
+  if (conta.tem_senha) { // ganhou senha por outro caminho no meio: o pedido não vale mais
+    await db.query('DELETE FROM desvinculos_pendentes WHERE streamer_id = $1', [conta.id]);
+    return reply.code(409).send({ erro: 'A conta mudou desde o pedido. Tente de novo.' });
+  }
+  try {
+    await aplicarDesvinculo(conta.id, pedido.provedor, pedido);
+  } catch (err) {
+    if (err.code === '23505') return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
+    throw err;
+  }
+  avisarDesvinculo(cofre.decifrar(pedido.email_cifrado), PROVEDORES[pedido.provedor]?.nome || pedido.provedor);
   return { ok: true };
 });
 
@@ -1286,6 +1433,36 @@ async function migrarDadosCifrados() {
 // HSTS: o navegador passa a recusar HTTP neste domínio. Só em produção (em localhost travaria os outros apps locais)
 if (PRODUCAO) fastify.addHook('onSend', async (req, reply) => { reply.header('strict-transport-security', 'max-age=31536000'); });
 
+// Política nova (VERSAO_TERMOS mudou): avisa por e-mail quem ainda não aceitou, uma vez por versão. Só em produção
+// (ou AVISAR_POLITICA=1): o banco de dev é cópia do de produção, com e-mails reais. Contas sem e-mail (só Twitch)
+// veem só o pop-up em conta.html. Em série e devagar: o plano da Resend aceita poucos envios por segundo.
+const INTERVALO_AVISO_POLITICA_MS = 600;
+async function avisarPoliticaNova() {
+  if (!PRODUCAO && process.env.AVISAR_POLITICA !== '1') return;
+  const { rows } = await db.query(
+    `SELECT id, email_cifrado FROM streamers
+     WHERE email_cifrado IS NOT NULL AND email_verificado
+       AND termos_versao IS DISTINCT FROM $1 AND termos_avisado_versao IS DISTINCT FROM $1`, [VERSAO_TERMOS]);
+  let enviados = 0;
+  for (const s of rows) {
+    const ok = await enviarEmail(cofre.decifrar(s.email_cifrado), 'Novidades no TCG Scan e Política de Privacidade atualizada', {
+      titulo: 'Novidades no TCG Scan',
+      paragrafos: [
+        'Contas criadas com a Twitch agora guardam o e-mail informado pela Twitch e podem desconectar a Twitch, passando a entrar com e-mail e senha.',
+        'Por isso atualizamos a Política de Privacidade. No seu próximo acesso, leia a versão nova e aceite para continuar vendo seus links do Painel e do OBS. O Painel e o OBS já abertos continuam funcionando.',
+      ],
+      botao: { texto: 'Abrir minha conta', url: `${URL_PUBLICA}/conta` },
+      nota: `Política de Privacidade: ${URL_PUBLICA}/privacidade`,
+    });
+    if (ok) {
+      enviados++;
+      await db.query('UPDATE streamers SET termos_avisado_versao = $1 WHERE id = $2', [VERSAO_TERMOS, s.id]);
+    }
+    await new Promise((r) => setTimeout(r, INTERVALO_AVISO_POLITICA_MS));
+  }
+  if (rows.length) console.log(`Política ${VERSAO_TERMOS}: aviso enviado para ${enviados} de ${rows.length} conta(s)`);
+}
+
 migrar().then(migrarDadosCifrados)
   .catch((err) => console.error('Falha nas migrações (portal e admin não vão funcionar):', err.message))
   .then(() => fastify.listen({ port: PORTA, host: process.env.HOST || '0.0.0.0' })).then(async () => {
@@ -1293,6 +1470,7 @@ migrar().then(migrarDadosCifrados)
   console.log(`Gateway ouvindo em ${process.env.HOST || '0.0.0.0'}:${PORTA} · portal: ${base}/`);
   // Produção = banco tcg, dev = tcg_dev (doc §9.11): o nome no log mostra na hora se o .env apontou para o banco errado
   console.log(`Banco: ${new URL(URL_BANCO).pathname.slice(1)}`);
+  avisarPoliticaNova().catch((err) => console.error('Aviso da política nova:', err.message)); // em segundo plano
   const { rows: admins } = await db.query('SELECT count(*)::int AS n FROM streamers WHERE admin AND ativo').catch(() => ({ rows: [{}] }));
   console.log(admins[0].n
     ? `Admin: ${base}/admin (login pelo portal)`

@@ -81,14 +81,14 @@ function toast(texto, tipo = 'sucesso') {
 
 // Modal de confirmação no lugar do confirm() do navegador. Resolve true só em "Confirmar" (Esc/Cancelar = false);
 // o foco começa em Cancelar, então um Enter apressado não confirma. Tudo entra como texto/Node (nome de canal é input).
-function confirmar({ titulo, icone = 'circle-help', conteudo, aviso, botao = 'Confirmar', perigo = false }) {
+function confirmar({ titulo, icone = 'circle-help', conteudo, aviso, botao = 'Confirmar', cancelar = 'Cancelar', perigo = false }) {
   const modal = el('dialog', { className: 'modal' },
     el('form', { method: 'dialog' },
       el('h3', {}, iconeLucide(icone), titulo),
       typeof conteudo === 'string' ? el('p', { className: 'modal-texto' }, conteudo) : conteudo,
       aviso ? el('p', { className: 'aviso' }, iconeLucide('triangle-alert'), aviso) : null,
       el('div', { className: 'acoes' },
-        el('button', { value: 'cancelar' }, 'Cancelar'),
+        el('button', { value: 'cancelar', formNoValidate: true }, cancelar), // cancela com campo obrigatório vazio
         el('button', { value: 'confirmar', className: perigo ? 'perigo' : 'primario' }, botao))));
   modal.setAttribute('aria-label', titulo);
   document.body.append(modal);

@@ -364,6 +364,12 @@
     }
     .externa .nome { flex: 1; font-weight: 600; }
     .externa button { width: auto; }
+    .externa .ligada { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .modal .campos { display: grid; gap: 12px; }
+    .modal .campos label { display: grid; gap: 6px; }
+    .modal .campos .opcao { display: flex; align-items: center; gap: 8px; font-weight: 400; overflow-wrap: anywhere; }
+    .modal .campos .opcao input { width: auto; margin: 0; }
+    .modal .codigo { font-family: var(--font-mono); font-size: 22px; letter-spacing: 6px; text-align: center; }
   </style>
 </head>
 <body>
@@ -616,6 +622,7 @@
         ? 'Acesso liberado. Aceite a Política de Privacidade atualizada para ver seus links.'
         : TEXTO_STATUS[conta.status];
       $('termos').hidden = !conta.termos_pendentes;
+      if (conta.termos_pendentes && !avisoTermosMostrado) avisarTermos();
       $('secao-excluir').hidden = conta.admin; // admin não se exclui pelo portal (o servidor também recusa)
       $('dado-canal').textContent = conta.nome_canal;
       mostrarEdicaoNome(conta);
@@ -701,13 +708,14 @@
     if (params.size) history.replaceState(null, '', '/conta');
 
     function mostrarExternas(conta) {
-      const ligadas = new Map(conta.contas_externas.map((c) => [c.provedor, c.login]));
+      const ligadas = new Map(conta.contas_externas.map((c) => [c.provedor, c]));
       const provedores = new Map(conta.provedores.map((p) => [p.id, p.nome]));
       for (const id of ligadas.keys()) if (!provedores.has(id)) provedores.set(id, id);
       $('secao-externas').hidden = !provedores.size;
       $('externas').replaceChildren(...[...provedores].map(([id, nome]) => {
         const acao = ligadas.has(id)
-          ? el('span', { className: 'suave mono' }, `@${ligadas.get(id)}`)
+          ? el('span', { className: 'ligada' }, el('span', { className: 'suave mono' }, `@${ligadas.get(id).login}`),
+            el('button', { type: 'button', onclick: () => desconectar(id, nome, ligadas.get(id).email) }, 'Desconectar'))
           : el('button', { type: 'button', className: id, onclick: () => location.assign(`/auth/${id}?modo=vincular`) }, logoProvedor(id), `Conectar ${nome}`);
         return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao);
       }));
@@ -745,7 +753,7 @@
     };
 
     $('ler-termos').onclick = () => window.open('/privacidade', '_blank', 'noopener');
-    $('aceitar-termos').onclick = () => api('/api/conta/aceitar-termos', {
+    const aceitarTermos = () => api('/api/conta/aceitar-termos', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ versao: contaAtual.termos_versao }), // a versão que esta página mostrou
     }).then((r) => {
@@ -753,6 +761,112 @@
       toast('Aceite registrado.');
       return carregar();
     }).catch(mostrarErro);
+    $('aceitar-termos').onclick = aceitarTermos;
+
+    // Pop-up da política nova: uma vez por carregamento da página. "Agora não" fecha e deixa o aviso fixo no topo.
+    // Ao mudar VERSAO_TERMOS, trocar também as novidades abaixo (o e-mail de aviso sai do server.js).
+    const NOVIDADES = [
+      'Contas criadas com a Twitch guardam o e-mail informado pela Twitch.',
+      'Agora dá para desconectar a Twitch e passar a entrar com e-mail e senha, em "Contas conectadas".',
+    ];
+    let avisoTermosMostrado = false;
+    async function avisarTermos() {
+      avisoTermosMostrado = true;
+      const ok = await confirmar({
+        titulo: 'O TCG Scan foi atualizado',
+        icone: 'sparkles',
+        conteudo: el('div', { className: 'campos' },
+          el('ul', { className: 'modal-texto', style: 'margin:0; padding-left:18px;' }, ...NOVIDADES.map((n) => el('li', {}, n))),
+          el('p', { className: 'modal-texto' }, 'Por isso a Política de Privacidade mudou. Aceite a versão nova para voltar a ver seus links do Painel e do OBS. O Painel e o OBS já abertos continuam funcionando.'),
+          el('a', { href: '/privacidade', target: '_blank', rel: 'noopener' }, 'Ler a Política de Privacidade')),
+        botao: 'Li e aceito',
+        cancelar: 'Agora não',
+      });
+      if (ok) aceitarTermos();
+    }
+
+    // Desconectar a Twitch. Conta com senha: confirma com a senha. Conta criada pela Twitch: define senha e e-mail
+    // (o da Twitch ou outro). E-mail novo recebe um código de 6 dígitos; a Twitch só sai depois do código certo.
+    const json = (corpo) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    const enterConfirma = (campo) => campo.addEventListener('keydown', (e) => { // Enter iria para o 1º botão (Cancelar)
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      campo.form.querySelector('button[value="confirmar"]').click();
+    });
+    async function desconectar(provedor, nome, emailProvedor) {
+      let corpo;
+      if (contaAtual.tem_senha) {
+        const senha = el('input', { type: 'password', autocomplete: 'current-password', maxLength: 200, required: true });
+        enterConfirma(senha);
+        const ok = await confirmar({
+          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
+          conteudo: el('div', { className: 'campos' },
+            el('p', { className: 'modal-texto' }, `Você deixa de entrar com a ${nome} e continua entrando com seu e-mail e senha.`),
+            el('label', { className: 'modal-texto' }, 'Digite sua senha para confirmar', senha)),
+          botao: 'Desconectar', perigo: true,
+        });
+        if (!ok) return;
+        corpo = { provedor, senha: senha.value };
+      } else {
+        const opcao = (valor, texto, marcado) => el('label', { className: 'opcao' },
+          el('input', { type: 'radio', name: 'origem-email', value: valor, checked: marcado }), texto);
+        const emailNovo = el('input', { type: 'email', autocomplete: 'email', maxLength: 255, placeholder: 'voce@exemplo.com' });
+        const senha = el('input', { type: 'password', autocomplete: 'new-password', minLength: 8, maxLength: 200, required: true });
+        const repetir = el('input', { type: 'password', autocomplete: 'new-password', minLength: 8, maxLength: 200, required: true });
+        const opcoes = emailProvedor
+          ? [opcao('provedor', `Usar o e-mail da ${nome}: ${emailProvedor}`, true), opcao('novo', 'Usar outro e-mail', false)]
+          : [];
+        const usarNovo = () => !emailProvedor || opcoes[1].querySelector('input').checked;
+        const atualizarEmail = () => { emailNovo.hidden = !usarNovo(); emailNovo.required = usarNovo(); };
+        for (const o of opcoes) o.querySelector('input').onchange = atualizarEmail;
+        atualizarEmail();
+        repetir.oninput = senha.oninput = () => repetir.setCustomValidity(repetir.value && repetir.value !== senha.value ? 'As senhas não conferem' : '');
+        for (const c of [emailNovo, senha, repetir]) enterConfirma(c);
+        const ok = await confirmar({
+          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
+          conteudo: el('div', { className: 'campos' },
+            el('p', { className: 'modal-texto' }, `Sua conta foi criada com a ${nome}. Para continuar entrando sem ela, defina um e-mail e uma senha. Seus links do Painel e do OBS continuam os mesmos.`),
+            el('div', { className: 'modal-texto', style: 'display:grid; gap:6px;' }, 'E-mail de acesso', ...opcoes, emailNovo),
+            el('label', { className: 'modal-texto' }, 'Senha (mínimo de 8 caracteres)', senha),
+            el('label', { className: 'modal-texto' }, 'Repita a senha', repetir)),
+          aviso: emailProvedor ? 'Outro e-mail recebe um código de confirmação.' : 'O e-mail recebe um código de confirmação.',
+          botao: 'Continuar',
+        });
+        if (!ok) return;
+        corpo = { provedor, senha_nova: senha.value, ...(usarNovo() && { email: emailNovo.value }) };
+      }
+      try {
+        const r = await api('/api/conta/desvincular', json(corpo));
+        if (!r) return;
+        if (r.pendente && !(await confirmarCodigo(r.email, nome))) return;
+        toast(contaAtual.tem_senha ? `${nome} desconectada.` : `${nome} desconectada. Agora você entra com e-mail e senha.`);
+        carregar().catch(mostrarErro);
+      } catch (err) {
+        mostrarErro(err);
+      }
+    }
+    // Pede o código até acertar, cancelar ou o pedido expirar (410). true = desconectou.
+    async function confirmarCodigo(email, nome) {
+      for (;;) {
+        const campo = el('input', { className: 'codigo', inputMode: 'numeric', autocomplete: 'one-time-code',
+          pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000' });
+        enterConfirma(campo);
+        const ok = await confirmar({
+          titulo: 'Digite o código', icone: 'mail-check',
+          conteudo: el('div', { className: 'campos' },
+            el('p', { className: 'modal-texto' }, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 15 minutos.`),
+            campo),
+          aviso: `A ${nome} só é desconectada depois do código certo.`,
+          botao: 'Confirmar',
+        });
+        if (!ok) return false;
+        const resp = await fetch('/api/conta/desvincular/confirmar', json({ codigo: campo.value }));
+        if (resp.ok) return true;
+        const { erro } = await resp.json().catch(() => ({}));
+        toast(erro || 'Não foi possível confirmar', 'erro');
+        if (resp.status !== 400) return false; // expirou, tentativas demais ou conflito: recomeçar pelo Desconectar
+      }
+    }
 
     // Exclusão: confirma com a senha (conta com e-mail e senha) ou com o nome do canal digitado (conta só da Twitch)
     $('excluir-conta').onclick = async () => {
