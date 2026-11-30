@@ -4,6 +4,8 @@
 
 **TCG Scan** mostra o preço de cartas de Pokémon TCG ao vivo, durante a stream. O streamer coloca a carta na frente da webcam, o sistema reconhece qual é e um overlay transparente no OBS exibe a imagem da carta com o preço em reais.
 
+**Site:** [tcg-scan.com](https://tcg-scan.com)
+
 ## Recursos
 
 - Reconhecimento da carta pela webcam, em tempo real, sobre o catálogo completo.
