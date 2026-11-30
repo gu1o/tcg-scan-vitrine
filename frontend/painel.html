@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer"><!-- a URL tem o token: nunca vai em Referer para outro site -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel do Streamer — TCG Scan</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 640px) minmax(320px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+
+    .rotulo {
+      color: var(--suave);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Câmera: o vídeo estica para 4:3 (object-fit: fill), igual à conta do recorte, para a moldura bater com a ROI */
+    #palco {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border-radius: var(--raio-lg); /* 10px */
+      background: #050608;
+      border: 1px solid var(--borda);
+      box-shadow: var(--sombra);
+    }
+    #webcam { width: 100%; height: 100%; object-fit: fill; display: block; }
+    #roi {
+      position: absolute;
+      left: 30.47%; top: 13.54%; width: 39.06%; height: 72.92%; /* 195,65 250x350 de 640x480 */
+      border-radius: var(--raio); /* 8px */
+      box-shadow: 0 0 0 9999px rgba(5, 6, 8, 0.62);
+      pointer-events: none;
+      transition: box-shadow 0.3s;
+    }
+    #roi::before, #roi::after, #roi i::before, #roi i::after {
+      content: '';
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border: 3px solid var(--cor-roi, #ffffffcc);
+      transition: border-color 0.25s;
+    }
+    #roi::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: var(--raio); }
+    #roi::after  { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: var(--raio); }
+    #roi i::before { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: var(--raio); }
+    #roi i::after  { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: var(--raio); }
+    #palco.acao #roi   { --cor-roi: var(--verde); }
+    #palco.alerta #roi { --cor-roi: var(--ambar); }
+
+    /* Barra de status técnica (6px em vez de 999px) */
+    #estado {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: var(--raio-md); /* 6px */
+      background: rgba(9, 11, 14, 0.9);
+      border: 1px solid var(--borda-forte);
+      backdrop-filter: blur(8px);
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    #bloqueio {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(9, 11, 14, 0.94);
+      color: var(--vermelho);
+      font-weight: 600;
+    }
+    #palco.negado #bloqueio { display: grid; animation: surgir 0.3s ease-out; }
+
+    /* Aviso de carta não reconhecida */
+    #aviso {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--raio);
+      gap: 12px;
+      align-items: center;
+      background: var(--ambar-sutil);
+      border: 1px solid var(--ambar-borda);
+    }
+    #aviso.visivel { display: flex; animation: entrar 0.25s ease-out; }
+    #aviso .icone { color: var(--ambar); display: grid; place-items: center; }
+    #aviso strong { display: block; color: var(--destaque-2); font-size: 13.5px; }
+    #aviso span { color: var(--suave); font-size: 12.5px; }
+    #aviso button { margin-left: auto; flex: none; }
+    @keyframes entrar { from { opacity: 0; transform: translateY(-4px); } }
+
+    .coluna { display: grid; gap: 16px; }
+
+    /* Última carta */
+    #ultima { padding: 18px; display: grid; gap: 14px; }
+    #ultima .vazio {
+      color: var(--apagado);
+      padding: 28px 12px;
+      text-align: center;
+      border: 1px dashed var(--borda);
+      border-radius: var(--raio-md);
+      font-size: 13px;
+    }
+    .carta {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 14px;
+      animation: entrar 0.3s ease-out;
+    }
+    .carta img {
+      width: 96px;
+      border-radius: var(--raio-md);
+      border: 1px solid var(--borda);
+      box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.7);
+    }
+    .carta h3 { margin: 0; font-size: 17px; }
+    .carta .meta { font-family: var(--font-mono); color: var(--suave); font-size: 12px; margin-top: 2px; }
+    .origem {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--raio-sm);
+      background: var(--superficie-2);
+      border: 1px solid var(--borda);
+      color: var(--suave);
+    }
+    .preco-principal {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--verde);
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .precos {
+      display: flex;
+      gap: 14px;
+      font-family: var(--font-mono);
+      color: var(--suave);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    /* Busca manual */
+    /* Reimpressões com a mesma arte: a que está no overlay fica marcada (aria-pressed) */
+    .variacoes { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--borda); }
+    .variacoes-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .variacoes-topo span { color: var(--suave); font-size: 13px; }
+    .variacoes-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+    .variacao {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3px;
+      padding: 6px;
+      text-align: left;
+      white-space: normal;
+    }
+    .variacao img { width: 100%; border-radius: var(--raio-sm); margin-bottom: 3px; }
+    .variacao .colecao { font-size: 12px; font-weight: 600; line-height: 1.25; }
+    .variacao .meta { font-family: var(--font-mono); color: var(--suave); font-size: 11px; }
+    .variacao .preco { font-family: var(--font-mono); color: var(--verde); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .variacoes-topo div { display: grid; gap: 2px; }
+    .variacoes-topo strong { font-size: 13.5px; }
+    /* Fora do overlay: esmaecida; no overlay (a escolhida, ou todas): destacada */
+    .variacao { opacity: 0.4; filter: grayscale(0.6); transition: opacity 0.2s ease, filter 0.2s ease, border-color 0.2s ease; }
+    .variacao:hover, .variacao:focus-visible { opacity: 0.8; filter: none; }
+    .variacao[aria-pressed="true"] { opacity: 1; filter: none; border-color: var(--destaque); box-shadow: 0 0 0 1px var(--destaque); background: var(--destaque-sutil); }
+
+    #busca { padding: 18px; display: grid; gap: 10px; }
+    #busca p { margin: 0; color: var(--suave); font-size: 13px; }
+    .campo { display: flex; gap: 8px; }
+    #busca button, #busca input { padding: 9px 14px; }
+    #numero-manual {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    #erro-busca-manual:not(:empty) { color: var(--vermelho); font-size: 13px; }
+    #opcoes-busca-manual { display: grid; gap: 6px; }
+    #overlay-config { padding: 18px; display: grid; gap: 10px; }
+    #overlay-config label { color: var(--suave); font-size: 13px; }
+    #overlay-config select { flex: 1; padding: 9px 14px; }
+    /* Botão só no modo sem limite: entra deslizando e o select (flex: 1) encolhe junto */
+    #overlay-config button {
+      padding: 9px 0;
+      max-width: 0;
+      margin-left: -8px; /* anula o gap da .campo enquanto oculto */
+      border-width: 0;
+      opacity: 0;
+      transform: translateX(12px);
+      visibility: hidden; /* fora do Tab enquanto oculto */
+      overflow: hidden;
+      white-space: nowrap;
+      transition: max-width 0.3s ease, padding 0.3s ease, margin 0.3s ease, opacity 0.25s ease,
+        transform 0.3s ease, visibility 0s linear 0.3s;
+    }
+    #overlay-config.sem-limite button {
+      padding: 9px 14px;
+      max-width: 200px;
+      margin-left: 0;
+      border-width: 1px;
+      opacity: 1;
+      transform: none;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+    #opcoes-busca-manual button { animation: surgir 0.25s ease-out both; text-align: left; justify-content: flex-start; font-family: var(--font-mono); font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <img class="logo" src="/icons/simbolo.png" alt="">
+      <h1>TCG Scan <small id="canal">Painel do streamer</small></h1>
+      <span class="pilula"><span class="ponto" id="ponto-conexao"></span><span id="texto-conexao">Conectando…</span></span>
+      <button type="button" onclick="location.href = '/conta'"><i data-lucide="user"></i> Minha conta</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div id="palco">
+        <video id="webcam" autoplay playsinline muted></video>
+        <div id="roi"><i></i></div>
+        <div id="estado"><span class="ponto" id="ponto-estado"></span><span id="badge-status">Aguardando carta na área</span></div>
+        <div id="bloqueio"></div>
+      </div>
+      <div id="aviso" role="status">
+        <span class="icone"><i data-lucide="triangle-alert"></i></span>
+        <div>
+          <strong>Carta não reconhecida</strong>
+          <span>Ela pode não estar no catálogo ou a imagem está ruim (luz, reflexo, foco). Tente a busca manual.</span>
+        </div>
+        <button type="button" id="ir-busca">Buscar</button>
+      </div>
+    </section>
+
+    <div class="coluna">
+      <section class="painel" id="ultima">
+        <div class="rotulo"><i data-lucide="sparkles"></i> Última carta exibida</div>
+        <div id="ultima-carta"><div class="vazio">Mostre uma carta dentro da moldura demarcada</div></div>
+      </section>
+
+      <!-- Contingência: iluminação ruim e a câmera não reconhece → streamer digita o número impresso na carta -->
+      <form class="painel" id="busca">
+        <div class="rotulo"><i data-lucide="search"></i> Busca manual</div>
+        <p>Digite o número impresso no canto da carta.</p>
+        <div class="campo">
+          <input id="numero-manual" placeholder="Ex: 199 ou 199/165" inputmode="numeric" autocomplete="off" required>
+          <button class="primario" id="botao-buscar"><i data-lucide="send"></i> Exibir</button>
+        </div>
+        <div id="erro-busca-manual" role="alert"></div>
+        <div id="opcoes-busca-manual"></div>
+      </form>
+
+      <section class="painel" id="overlay-config">
+        <div class="rotulo"><i data-lucide="monitor"></i> Overlay no OBS</div>
+        <label for="tempo-exibicao">Tempo da carta na tela</label>
+        <div class="campo">
+          <select id="tempo-exibicao">
+            <option value="5">5 segundos</option>
+            <option value="8">8 segundos</option>
+            <option value="15">15 segundos</option>
+            <option value="30">30 segundos</option>
+            <option value="60">1 minuto</option>
+            <option value="0">Sem limite (até a próxima carta)</option>
+          </select>
+          <button type="button" id="ocultar-carta"><i data-lucide="eye-off"></i> Tirar da tela</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/comum.js"></script>
+  <script>
+    // Parâmetros de calibragem (doc §7)
+    const INTERVALO_MS = 400;
+    const GATILHO_MOVIMENTO_PCT = 3.5;
+    const CICLOS_ATE_STANDBY = 5;
+    const ROI = { x: 195, y: 65, width: 250, height: 350 }; // em coordenadas de 640x480
+    const AVISO_SOME_MS = 8000;
+
+    // Token: lido da URL e guardado na aba (sessionStorage, sobrevive ao F5), depois tirado da barra de endereço
+    // para não aparecer se a janela for capturada na live. `streamer` (nome do canal) fica: é só para leitura.
+    const params = new URLSearchParams(location.search);
+    const CHAVE_TOKEN = 'tcg-token-painel';
+    let chaveAcesso = params.get('token');
+    try {
+      if (chaveAcesso) sessionStorage.setItem(CHAVE_TOKEN, chaveAcesso);
+      else chaveAcesso = sessionStorage.getItem(CHAVE_TOKEN);
+    } catch { /* sem sessionStorage: o token só vale até sair da página */ }
+    if (params.has('token')) {
+      params.delete('token');
+      history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+    }
+    if (params.get('streamer')) $('canal').textContent = params.get('streamer');
+
+    const socket = io();
+    const video = $('webcam');
+    const palco = $('palco');
+    const badgeStatus = $('badge-status');
+
+    function estadoConexao(on, texto) {
+      $('ponto-conexao').className = 'ponto ' + (on ? 'on' : 'off');
+      $('texto-conexao').textContent = texto;
+    }
+    socket.on('connect', () => {
+      estadoConexao(true, 'Conectado');
+      socket.emit('join-room', { clientType: 'painel', chaveAcesso });
+    });
+    socket.on('disconnect', () => estadoConexao(false, 'Desconectado'));
+    // Motor reiniciando: o servidor aceita a conexão, mas só reconhece depois de carregar o catálogo
+    // (segundos com o índice FAISS salvo; minutos quando o índice precisa ser montado)
+    socket.on('motor-status', ({ pronto }) => {
+      if (pronto) return estadoConexao(true, 'Conectado');
+      $('ponto-conexao').className = 'ponto';
+      $('texto-conexao').textContent = 'Carregando catálogo…';
+    });
+
+    let acessoNegado = false;
+    socket.on('acesso-negado', ({ motivo }) => {
+      acessoNegado = true; // para o loop de captura
+      estadoConexao(false, 'Acesso negado');
+      $('bloqueio').textContent = `Acesso negado: ${motivo}. Peça um link novo ao administrador.`;
+      palco.classList.add('negado');
+    });
+
+    // --- Aviso: rajada terminou sem reconhecer, mas havia uma carta na área (vem só para o painel) ---
+    let timerAviso;
+    function esconderAviso() {
+      palco.classList.remove('alerta');
+      if (!$('aviso').classList.contains('visivel')) return;
+      $('aviso').animate({ opacity: [1, 0], transform: ['none', 'translateY(-4px)'] }, 200)
+        .onfinish = () => $('aviso').classList.remove('visivel');
+    }
+    socket.on('carta-nao-reconhecida', () => {
+      $('aviso').getAnimations().forEach((a) => a.cancel()); // aviso novo no meio da saída do anterior
+      $('aviso').classList.add('visivel');
+      palco.classList.add('alerta');
+      clearTimeout(timerAviso);
+      timerAviso = setTimeout(esconderAviso, AVISO_SOME_MS);
+    });
+    // --- Overlay: tempo de exibição (salvo por streamer) e tirar a carta da tela ---
+    socket.on('config-overlay', ({ tempoExibicaoS }) => {
+      const select = $('tempo-exibicao');
+      // Valor que não está na lista (ex.: mudado direto no banco) vira uma opção extra
+      if (![...select.options].some((o) => o.value === String(tempoExibicaoS))) {
+        select.add(new Option(`${tempoExibicaoS} segundos`, tempoExibicaoS));
+      }
+      select.value = String(tempoExibicaoS);
+      mostrarBotaoOcultar();
+      renderizarVariacoes();
+    });
+    // "Tirar da tela" só faz sentido sem limite (nos outros modos a carta sai sozinha)
+    const mostrarBotaoOcultar = () => $('overlay-config').classList.toggle('sem-limite', $('tempo-exibicao').value === '0');
+    $('tempo-exibicao').onchange = (e) => {
+      mostrarBotaoOcultar();
+      renderizarVariacoes();
+      socket.emit('config-overlay', { tempoExibicaoS: Number(e.target.value) });
+    };
+    $('ocultar-carta').onclick = () => socket.emit('ocultar-carta');
+
+    $('ir-busca').onclick =() => { esconderAviso(); $('numero-manual').focus(); };
+
+    // --- Última carta (câmera ou manual) ---
+    const brl = (v) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+    let proximaOrigem = 'Câmera'; // 'exibir-carta' não diz a origem; a busca manual marca a próxima
+    socket.on('exibir-carta', (c) => {
+      esconderAviso();
+      const origem = proximaOrigem;
+      proximaOrigem = 'Câmera';
+      $('ultima-carta').replaceChildren(el('div', { className: 'carta' },
+        el('img', { src: c.url_imagem, alt: c.nome }),
+        el('div', {},
+          el('h3', {}, c.nome),
+          el('div', { className: 'meta' }, [c.numero, c.raridade].filter(Boolean).join(' · ')),
+          el('div', { className: 'preco-principal' }, brl(c.preco_medio)),
+          el('div', { className: 'precos' },
+            el('span', {}, `mín ${brl(c.preco_minimo)}`), el('span', {}, `máx ${brl(c.preco_maximo)}`)),
+          el('span', { className: 'origem' }, origem))),
+        el('div', { id: 'variacoes' }));
+      exibida = { c, oculta: false };
+      renderizarVariacoes();
+    });
+
+    // Mesma arte em várias coleções (ex.: Arcanine Base Set / Base Set 2 / Legendary Collection): o motor não separa,
+    // então o streamer escolhe qual vai para o overlay. As outras continuam aqui (esmaecidas) para trocar, ou mostrar todas.
+    // Cartas em destaque = as que estão no overlay agora: a escolhida, todas, ou nenhuma depois de tirar da tela.
+    let exibida = null; // { c: último exibir-carta, oculta: tirada da tela pelo streamer }
+    const semLimite = () => $('tempo-exibicao').value === '0';
+    socket.on('ocultar-carta', () => {
+      if (!exibida) return;
+      exibida.oculta = true;
+      renderizarVariacoes();
+    });
+
+    function renderizarVariacoes() {
+      const alvo = $('variacoes');
+      const c = exibida?.c;
+      if (!alvo || !(c.variacoes?.length > 1)) return alvo?.replaceChildren();
+      const todas = c.mostrarTodas && !exibida.oculta;
+      const noOverlay = (v) => !exibida.oculta && (todas || v.id === c.id);
+
+      // Botão do topo: liga "todas"; com todas na tela, sem limite tira todas da tela, com tempo volta para uma carta
+      const botao = !todas
+        ? { texto: 'Mostrar todas no overlay', icone: 'layout-grid', acao: () => socket.emit('mostrar-todas', { ativo: true }) }
+        : semLimite()
+          ? { texto: 'Tirar todas da tela', icone: 'eye-off', acao: () => socket.emit('ocultar-carta') }
+          : { texto: 'Voltar para uma carta', icone: 'square', acao: () => socket.emit('mostrar-todas', { ativo: false }) };
+      const dica = todas ? 'Todas no overlay. Clique em uma para mostrar só ela.'
+        : exibida.oculta ? 'Nenhuma no overlay. Clique em uma para mostrar.'
+        : semLimite() ? 'Clique para trocar. Clique na destacada para tirar da tela.'
+        : 'Clique em outra para trocar a do overlay.';
+
+      alvo.replaceChildren(el('div', { className: 'variacoes' },
+        el('div', { className: 'variacoes-topo' },
+          el('div', {},
+            el('strong', {}, `Mesma arte em ${c.variacoes.length} coleções`),
+            el('span', {}, dica)),
+          el('button', { type: 'button', onclick: botao.acao }, iconeLucide(botao.icone), botao.texto)),
+        el('div', { className: 'variacoes-lista' }, ...c.variacoes.map((v) => el('button', {
+          type: 'button',
+          className: 'variacao',
+          ariaPressed: String(noOverlay(v)),
+          title: noOverlay(v) ? (semLimite() && !todas ? 'Tirar da tela' : 'No overlay') : 'Mostrar esta no overlay',
+          onclick: () => {
+            // Destacada sozinha: sem limite, clicar tira da tela; com tempo ela já sai sozinha
+            if (noOverlay(v) && !todas) return semLimite() && socket.emit('ocultar-carta');
+            socket.emit('escolher-variacao', { cartaId: v.id }); // também sai do modo todas
+          },
+        },
+        el('img', { src: v.url_imagem, alt: '' }),
+        el('span', { className: 'colecao' }, v.colecao_nome || v.id),
+        el('span', { className: 'meta' }, v.numero),
+        el('span', { className: 'preco' }, brl(v.preco_medio)))))));
+      atualizarIcones();
+    }
+
+    // --- Busca manual: catálogo inteiro; número repetido → 409 com um botão por carta ---
+    const erro = $('erro-busca-manual');
+    const opcoes = $('opcoes-busca-manual');
+    async function buscarManual(filtro) {
+      erro.textContent = '';
+      opcoes.replaceChildren();
+      $('botao-buscar').disabled = true;
+      proximaOrigem = 'Busca manual';
+      try {
+        const resp = await fetch('/api/buscar-manual', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...filtro, chave: chaveAcesso }),
+        });
+        if (resp.ok) { $('numero-manual').value = ''; return; } // a carta chega via 'exibir-carta'
+        proximaOrigem = 'Câmera';
+        const corpo = await resp.json();
+        erro.textContent = resp.status === 404
+          ? `${corpo.erro}. Ela ainda não está no catálogo, ou confira o número.`
+          : corpo.erro;
+        for (const o of corpo.opcoes || []) {
+          opcoes.append(el('button', { type: 'button', textContent: o.rotulo, onclick: () => buscarManual({ carta_id: o.id }) }));
+        }
+      } catch (e) {
+        proximaOrigem = 'Câmera';
+        erro.textContent = 'Falha de conexão. Tente de novo.';
+      } finally {
+        $('botao-buscar').disabled = false;
+      }
+    }
+    $('busca').addEventListener('submit', (e) => {
+      e.preventDefault();
+      buscarManual({ numero: $('numero-manual').value });
+    });
+
+    // --- Captura ---
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+      .then((stream) => { video.srcObject = stream; })
+      .catch((err) => { badgeStatus.textContent = 'Erro na webcam: ' + err.message; $('ponto-estado').className = 'ponto off'; });
+
+    const canvasRecorte = document.createElement('canvas');
+    canvasRecorte.width = ROI.width;
+    canvasRecorte.height = ROI.height;
+    const ctx = canvasRecorte.getContext('2d', { willReadFrequently: true });
+
+    let frameAnterior = null;
+    let emStandby = true;
+    let ciclosSemMovimento = 0;
+
+    // % de pixels (amostrando 1 a cada 4) que mudaram dentro da Área de Ação
+    function houveMovimentoNaArea(dados) {
+      if (!frameAnterior) {
+        frameAnterior = new Uint8ClampedArray(dados);
+        return true;
+      }
+      let diferentes = 0;
+      for (let i = 0; i < dados.length; i += 16) {
+        const diff = Math.abs(dados[i] - frameAnterior[i])
+                   + Math.abs(dados[i + 1] - frameAnterior[i + 1])
+                   + Math.abs(dados[i + 2] - frameAnterior[i + 2]);
+        if (diff > 45) diferentes++;
+      }
+      frameAnterior.set(dados);
+      return (diferentes / (dados.length / 16)) * 100 > GATILHO_MOVIMENTO_PCT;
+    }
+
+    function mudarModo(standby) {
+      emStandby = standby;
+      badgeStatus.textContent = standby ? 'Pausado — aguardando carta na área' : 'Analisando carta…';
+      $('ponto-estado').className = 'ponto' + (standby ? '' : ' on');
+      palco.classList.toggle('acao', !standby);
+      socket.emit('status-standby', { emStandby: standby });
+    }
+
+    setInterval(() => {
+      if (acessoNegado || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+      // A câmera pode não entregar 640x480 exato: escala a ROI para a resolução real
+      const escala = video.videoWidth / 640;
+      ctx.drawImage(video, ROI.x * escala, ROI.y * escala, ROI.width * escala, ROI.height * escala,
+                    0, 0, ROI.width, ROI.height);
+      const { data } = ctx.getImageData(0, 0, ROI.width, ROI.height);
+
+      if (houveMovimentoNaArea(data)) {
+        ciclosSemMovimento = 0;
+        if (emStandby) mudarModo(false);
+      } else if (++ciclosSemMovimento >= CICLOS_ATE_STANDBY && !emStandby) {
+        mudarModo(true);
+      }
+      // Continua enviando nos ciclos parados antes do standby: é aí que a carta está nítida (sem borrão de movimento)
+      if (!emStandby) {
+        socket.emit('stream-frame', { imageBase64: canvasRecorte.toDataURL('image/jpeg', 0.6) });
+      }
+    }, INTERVALO_MS);
+  </script>
+</body>
+</html>

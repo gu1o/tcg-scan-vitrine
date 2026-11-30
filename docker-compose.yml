@@ -1,0 +1,38 @@
+# Nome fixo do projeto Compose: sem ele o nome vem da pasta (renomeada para tcg-scan em 2026-11-11)
+# e o volume tcg_pg_data viraria outro, vazio.
+name: real_time_tcg
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tcg_postgres
+    restart: unless-stopped # volta sozinho quando o Docker/WSL reinicia
+    environment:
+      POSTGRES_USER: tcg
+      POSTGRES_PASSWORD: tcg
+      POSTGRES_DB: tcg
+    # Só no loopback: no VPS o Docker passa por cima do ufw, e uma porta publicada em 0.0.0.0 abriria o banco
+    # (usuário/senha tcg) para a internet. Node e Python rodam na mesma máquina, então não precisam de mais que isso.
+    ports:
+      - "127.0.0.1:${TCG_PG_PORT:-5432}:5432"
+    volumes:
+      - tcg_pg_data:/var/lib/postgresql/data
+      # roda só na primeira subida (volume vazio)
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tcg -d tcg"]
+      interval: 2s
+      retries: 15
+
+  # E-mails de dev (verificação, redefinição de senha): nada sai para a internet, tudo aparece em http://localhost:8026
+  # Portas fora das 1025/8025 para não colidir com o Mailpit de outros projetos
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: tcg_mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TCG_SMTP_PORT:-1026}:1025"
+      - "127.0.0.1:${TCG_MAILPIT_UI_PORT:-8026}:8025"
+
+volumes:
+  tcg_pg_data:

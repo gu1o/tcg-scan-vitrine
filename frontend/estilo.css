@@ -1,0 +1,463 @@
+/* ==========================================================================
+   TCG SCAN — DESIGN SYSTEM & BASE VISUAL COMUM
+   Aplicado em: index, conta, painel, admin, redefinir-senha e privacidade.
+   Diretrizes: Zero Roxo | Geometria Equilibrada (4px-10px) | Tema OBS Dark
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  /* Superfícies */
+  --bg: #090b0e;
+  --superficie: #11151c;
+  --superficie-2: #171d26;
+  --superficie-input: #0c0f14;
+  --borda: #242d3c;
+  --borda-forte: #354256;
+
+  /* Tipografia & Hierarquia */
+  --texto: #f3f4f6;
+  --suave: #9ca3af;
+  --apagado: #64748b;
+
+  /* Identidade Semântica (ZERO ROXO) */
+  --destaque: #f59e0b;           /* Holo Gold */
+  --destaque-hover: #d97706;
+  --destaque-2: #fbbf24;
+  --destaque-sutil: rgba(245, 158, 11, 0.12);
+  --destaque-borda: rgba(245, 158, 11, 0.32);
+
+  --verde: #10b981;              /* Scanner Emerald */
+  --verde-sutil: rgba(16, 185, 129, 0.12);
+  --verde-borda: rgba(16, 185, 129, 0.32);
+
+  --ambar: #f97316;              /* Standby / Alerta */
+  --ambar-sutil: rgba(249, 115, 22, 0.12);
+  --ambar-borda: rgba(249, 115, 22, 0.32);
+
+  --vermelho: #ef4444;           /* Erro / Desconectado */
+  --vermelho-sutil: rgba(239, 68, 68, 0.12);
+  --vermelho-borda: rgba(239, 68, 68, 0.32);
+
+  /* Geometria Equilibrada (Proibido 999px) */
+  --raio-xs: 3px;
+  --raio-sm: 4px;
+  --raio-md: 6px;
+  --raio: 8px;
+  --raio-lg: 10px;
+
+  /* Fontes */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --largura: 1200px;
+  --sombra: 0 4px 16px -2px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--texto);
+  font: 14px/1.55 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(800px 360px at 15% -5%, rgba(245, 158, 11, 0.06), transparent),
+    radial-gradient(700px 320px at 90% 0%, rgba(16, 185, 129, 0.05), transparent);
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--texto);
+}
+
+.mono, .num, code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--destaque-2);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+a:hover {
+  color: var(--destaque);
+  text-decoration: underline;
+}
+
+.suave { color: var(--suave); }
+.apagado { color: var(--apagado); }
+.num { text-align: right; }
+[hidden] { display: none !important; }
+
+/* Ícones Lucide SVG */
+svg.lucide {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.85;
+  vertical-align: -3px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   HEADER & NAVEGAÇÃO SUPERIOR
+   ========================================================================== */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  backdrop-filter: blur(12px);
+  background: rgba(9, 11, 14, 0.88);
+  border-bottom: 1px solid var(--borda);
+}
+
+.topo {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topo h1 {
+  font-size: 16px;
+  margin: 0;
+  font-weight: 700;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.topo h1 small {
+  font-family: var(--font-sans);
+  color: var(--suave);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.logo {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--raio-md); /* 6px */
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--destaque);
+  background: var(--destaque-sutil);
+  border: 1px solid var(--destaque-borda);
+}
+
+/* Símbolo da marca (icons/simbolo.png, fundo transparente) no lugar do quadrado com texto */
+img.logo {
+  background: none;
+  border: 0;
+  object-fit: contain;
+}
+
+main {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding: 28px 24px;
+}
+
+@media (max-width: 640px) {
+  .topo, main {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .topo h1 small {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   BADGES, PÍLULAS E INDICADORES DE STATUS (Geometria 4px / 2px)
+   ========================================================================== */
+.pilula, .selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: var(--raio-sm); /* 4px em vez de 999px */
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--borda);
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px; /* Quadrado técnico em vez de 50% */
+  background: var(--apagado);
+  flex: none;
+}
+
+.ponto.on {
+  background: var(--verde);
+  animation: pulso 1.8s infinite;
+}
+
+.ponto.off {
+  background: var(--vermelho);
+}
+
+@keyframes pulso {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+
+/* ==========================================================================
+   PAINÉIS, CARTÕES E CONTROLES DE FORMULÁRIO
+   ========================================================================== */
+.painel, .cartao {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio); /* 8px */
+  box-shadow: var(--sombra);
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+  border-radius: var(--raio-md); /* 6px */
+  border: 1px solid var(--borda);
+  background: var(--superficie-input);
+  padding: 8px 12px;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+input {
+  min-width: 0;
+}
+
+input::placeholder {
+  color: var(--apagado);
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  background: var(--superficie-2);
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--borda-forte);
+  background: #1f2733;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.primario {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: #090b0e;
+  font-weight: 700;
+}
+
+button.primario:hover:not(:disabled) {
+  background: var(--destaque-hover);
+  border-color: var(--destaque-hover);
+}
+
+button.copiado {
+  border-color: var(--verde-borda);
+  background: var(--verde-sutil);
+  color: var(--verde);
+}
+
+button.perigo {
+  background: var(--vermelho-sutil);
+  border-color: var(--vermelho-borda);
+  color: var(--vermelho);
+}
+
+button.perigo:hover:not(:disabled) {
+  background: var(--vermelho);
+  color: #fff;
+}
+
+/* Toasts (toast() em comum.js): canto superior direito, entram e saem deslizando pela direita */
+.toasts {
+  position: fixed;
+  z-index: 1000;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 14px;
+  font-size: 13.5px;
+  color: var(--texto);
+  background: var(--superficie-2);
+  border: 1px solid var(--borda-forte);
+  border-left: 3px solid var(--verde);
+  border-radius: var(--raio-md);
+  box-shadow: var(--sombra);
+  animation: toast-entra 0.3s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.toast > svg { flex: none; width: 18px; height: 18px; color: var(--verde); }
+.toast.erro { border-left-color: var(--vermelho); }
+.toast.erro > svg { color: var(--vermelho); }
+.toast span { flex: 1; overflow-wrap: anywhere; }
+.toast .toast-fechar { flex: none; padding: 4px; background: transparent; border-color: transparent; color: var(--suave); }
+.toast .toast-fechar:hover:not(:disabled) { background: var(--superficie); color: var(--texto); }
+.toast.saindo { animation: toast-sai 0.22s ease-in forwards; }
+/* 100% da largura do toast + o espaço até a borda: começa e termina fora da tela */
+@keyframes toast-entra {
+  from { opacity: 0; transform: translateX(calc(100% + 16px)); }
+}
+@keyframes toast-sai {
+  to { opacity: 0; transform: translateX(calc(100% + 16px)); }
+}
+
+/* Aviso em destaque (âmbar); .erro = vermelho */
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ambar);
+  background: var(--ambar-sutil);
+  border: 1px solid var(--ambar-borda);
+  border-radius: var(--raio-md);
+}
+.aviso svg { flex: none; width: 16px; height: 16px; }
+.aviso.erro { color: var(--vermelho); background: var(--vermelho-sutil); border-color: var(--vermelho-borda); }
+
+/* Modal de confirmação (confirmar() em comum.js; <dialog> nativo: Esc fecha, foco preso, fundo escurecido) */
+.modal {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px;
+  color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-lg);
+  box-shadow: var(--sombra);
+}
+.modal::backdrop { background: rgba(0, 0, 0, 0.6); }
+/* Entra subindo com leve zoom, sai mais rápido; confirmar() espera o animationend da saída antes de fechar */
+.modal[open] { animation: modal-entra 0.22s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.modal[open]::backdrop { animation: modal-fundo 0.22s ease-out; }
+.modal.saindo { animation: modal-sai 0.16s ease-in forwards; }
+.modal.saindo::backdrop { animation: modal-fundo 0.16s ease-in reverse forwards; }
+@keyframes modal-entra {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes modal-sai {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+@keyframes modal-fundo {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.modal form { display: grid; gap: 16px; }
+.modal h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.modal .modal-texto { margin: 0; color: var(--suave); font-size: 13.5px; }
+.modal .acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+/* Botões OAuth (Twitch / Kick / YouTube) sem roxo */
+button.twitch,
+.provedores button {
+  background: var(--superficie-2);
+  border-color: var(--borda-forte);
+  color: var(--texto);
+  width: 100%;
+}
+
+button.twitch:hover:not(:disabled),
+.provedores button:hover:not(:disabled) {
+  border-color: var(--destaque);
+  background: var(--destaque-sutil);
+  color: var(--destaque-2);
+}
+
+/* Desabilitado: apagado e sem hover/clique visual (as regras de :hover acima excluem :disabled) */
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: none;
+  border-color: var(--destaque);
+  box-shadow: 0 0 0 2px var(--destaque-sutil);
+}
+
+/* ==========================================================================
+   MOVIMENTO
+   ========================================================================== */
+@keyframes surgir {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes girar {
+  to { transform: rotate(360deg); }
+}
+
+/* Entra ao aparecer: elementos que saem de [hidden] ou mensagens que ganham texto */
+.surge,
+[role="alert"]:not(:empty):not(.toast),
+[role="status"]:not(:empty):not(.toast) { /* o toast tem animação própria (slide) */
+  animation: surgir 0.28s cubic-bezier(.2, .7, .3, 1) both;
+}
+
+/* Acordeão (<details>): a altura é animada em comum.js; aqui o chevron e o conteúdo */
+details > summary svg.lucide {
+  transition: transform 0.25s cubic-bezier(.2, .7, .3, 1);
+}
+details[open]:not(.fechando) > summary svg.lucide {
+  transform: rotate(180deg);
+}
+details[open]:not(.fechando) > summary ~ * {
+  animation: surgir 0.3s ease-out both;
+}
+
+button.girando svg.lucide {
+  animation: girar 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — TCG Scan</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    :root { --largura: 1280px; }
+    main { display: grid; gap: 28px; }
+    .titulo-secao { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+    .titulo-secao h2 { font-size: 16px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .titulo-secao .acoes { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+    /* KPIs */
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }
+    .kpi { padding: 16px 18px; }
+    .kpi .rotulo { color: var(--suave); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .kpi .valor { font-family: var(--font-mono); font-size: 26px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .kpi .dica { color: var(--apagado); font-size: 12px; margin-top: 3px; }
+
+    /* Salas ao vivo */
+    .salas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+    .sala { padding: 16px; display: grid; gap: 12px; transition: border-color 0.4s, box-shadow 0.4s; }
+    .sala.acao { border-color: var(--verde-borda); box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15), var(--sombra); }
+    .sala-topo { display: flex; align-items: center; gap: 10px; }
+    .sala-nome { font-weight: 600; }
+    .modo {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .05em;
+      padding: 3px 8px;
+      border-radius: var(--raio-sm);
+    }
+    .modo.acao { background: var(--verde-sutil); border: 1px solid var(--verde-borda); color: var(--verde); }
+    .modo.standby { background: var(--superficie-2); border: 1px solid var(--borda); color: var(--suave); }
+    .conexoes { display: flex; gap: 14px; font-size: 12px; color: var(--suave); }
+    .conexoes span { display: inline-flex; align-items: center; gap: 6px; }
+    .numeros { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .numeros div {
+      background: var(--superficie-input);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio-md);
+      padding: 8px 10px;
+    }
+    .numeros small { display: block; color: var(--suave); font-size: 11px; }
+    .numeros b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .vazio { padding: 32px; text-align: center; color: var(--suave); }
+
+    /* Barra de proporção técnica (3px radius, Zero Roxo) */
+    .barra {
+      height: 6px;
+      border-radius: var(--raio-xs);
+      background: var(--superficie-input);
+      border: 1px solid var(--borda);
+      overflow: hidden;
+      min-width: 60px;
+    }
+    .barra i {
+      display: block;
+      height: 100%;
+      border-radius: var(--raio-xs);
+      background: var(--verde);
+      transition: width 0.6s cubic-bezier(.2, .7, .3, 1);
+      animation: crescer 0.7s cubic-bezier(.2, .7, .3, 1);
+    }
+    @keyframes crescer { from { width: 0; } }
+    .barra.alerta i {
+      background: var(--destaque);
+    }
+    .com-barra { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
+
+    /* Avatar Técnico (6px radius em vez de 50%) */
+    img.avatar { object-fit: cover; }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--raio-md);
+      display: grid;
+      place-items: center;
+      flex: none;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      color: #090b0e;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .pessoa { display: flex; align-items: center; gap: 10px; }
+    .pessoa small { display: block; font-family: var(--font-mono); color: var(--suave); font-size: 11.5px; line-height: 1.2; }
+
+    /* Tabelas */
+    .rolagem { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 12px 16px; text-align: left; white-space: nowrap; }
+    th {
+      background: var(--superficie-input);
+      color: var(--suave);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid var(--borda);
+    }
+    tbody tr + tr td { border-top: 1px solid var(--borda); }
+    td { transition: background 0.15s; }
+    tbody tr:hover td { background: var(--superficie-2); }
+    th.num, td.num { text-align: right; font-family: var(--font-mono); }
+
+    /* Controles */
+    form.cadastro { display: flex; gap: 8px; flex-wrap: wrap; padding: 16px; border-bottom: 1px solid var(--borda); }
+    form.cadastro input { flex: 1 1 180px; }
+
+    /* Interruptor / Switch Técnico (6px radius, sem formato pílula) */
+    .interruptor {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      padding: 0;
+      border-radius: var(--raio-md);
+      background: var(--superficie-input);
+      border: 1px solid var(--borda-forte);
+      vertical-align: middle;
+    }
+    .interruptor::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: var(--raio-xs);
+      background: var(--suave);
+      transition: transform 0.16s, background 0.16s;
+    }
+    .interruptor[aria-checked="true"] {
+      background: var(--verde-sutil);
+      border-color: var(--verde);
+    }
+    .interruptor[aria-checked="true"]::after {
+      background: var(--verde);
+      transform: translateX(18px);
+    }
+    .status { display: inline-flex; align-items: center; gap: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <img class="logo" src="/icons/simbolo.png" alt="">
+      <h1>TCG Scan <small>Painel administrativo</small></h1>
+      <span class="pilula"><span class="ponto" id="ponto-conexao"></span><span id="texto-conexao">Conectando…</span></span>
+      <button type="button" onclick="location.href = '/conta'"><i data-lucide="user"></i> Minha conta</button>
+      <button type="button" id="sair"><i data-lucide="log-out"></i> Sair</button>
+    </div>
+  </header>
+
+  <main>
+
+    <section>
+      <div class="titulo-secao">
+        <h2><i data-lucide="bar-chart-3"></i> Visão geral</h2>
+        <span class="apagado mono" id="atualizado-em"></span>
+        <div class="acoes"><button id="atualizar-telemetria"><i data-lucide="refresh-cw"></i> Atualizar</button></div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+    </section>
+
+    <section>
+      <div class="titulo-secao">
+        <h2><i data-lucide="radio"></i> Ao vivo</h2>
+        <span class="suave mono" id="contagem-salas"></span>
+      </div>
+      <div class="salas" id="salas"><div class="painel vazio">Nenhuma sala ativa</div></div>
+    </section>
+
+    <section class="surge" id="secao-pendentes" hidden>
+      <div class="titulo-secao">
+        <h2><i data-lucide="clock"></i> Aguardando aprovação</h2>
+        <span class="suave mono" id="contagem-pendentes"></span>
+      </div>
+      <div class="painel rolagem">
+        <table>
+          <thead><tr><th>Streamer</th><th>E-mail</th><th>Origem</th><th>Cadastro</th><th></th></tr></thead>
+          <tbody id="pendentes"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="titulo-secao">
+        <h2><i data-lucide="users"></i> Streamers</h2>
+        <span class="suave mono" id="contagem-streamers"></span>
+      </div>
+      <div class="painel">
+        <form class="cadastro" id="form-streamer">
+          <input id="novo-canal" placeholder="Nome do canal" maxlength="100" required>
+          <button class="primario"><i data-lucide="plus"></i> Cadastrar streamer</button>
+        </form>
+        <div class="rolagem">
+          <table>
+            <thead><tr><th>Streamer</th><th>Status</th><th>Links</th><th>Criado em</th></tr></thead>
+            <tbody id="streamers"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="titulo-secao"><h2><i data-lucide="activity"></i> Uso por streamer</h2></div>
+      <div class="painel rolagem">
+        <table>
+          <thead><tr>
+            <th>Streamer</th><th class="num">Sessões</th><th class="num">Duração média</th>
+            <th class="num">Ação</th><th class="num">Standby</th><th>% Ação</th>
+            <th class="num">Cartas (câmera)</th><th class="num">Buscas manuais</th><th>Contingência</th>
+            <th class="num">Score médio</th>
+          </tr></thead>
+          <tbody id="telemetria"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/comum.js"></script>
+  <script>
+    const FLUSH_TELEMETRIA_MS = 60_000; // mesmo ciclo do flush do servidor: antes disso os números não mudam
+    const ALERTA_CONTINGENCIA_PCT = 20; // acima disso a câmera está falhando demais
+
+    const api = async (url, opcoes = {}) => {
+      const resp = await fetch(url, { ...opcoes, headers: opcoes.body ? { 'content-type': 'application/json' } : {} });
+      if (resp.status === 401) return location.replace('/'); // sem login: vai para o portal
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.erro || resp.statusText);
+      return dados;
+    };
+    const mostrarErro = (e) => toast(e.message, 'erro');
+
+    const td = (conteudo, className = '') => el('td', { className }, conteudo ?? '—');
+
+    const tempo = (s) => {
+      if (s == null) return '—';
+      const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+      return h ? `${h}h ${String(m).padStart(2, '0')}m` : m ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+    };
+    const pct = (v) => (v == null ? '—' : `${v}%`);
+    const numero = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
+
+    // Paleta de avatares sem tons roxos (Âmbar, Esmeralda, Ciano, Azul Petróleo, Coral)
+    const CORES_AVATAR = ['#f59e0b', '#10b981', '#0ea5e9', '#14b8a6', '#f97316', '#eab308'];
+    function avatar(id, nome, url) {
+      // Foto do provedor (Twitch) só por https; sem foto, inicial com cor estável por streamer (hash do id)
+      if (url?.startsWith('https://')) return el('img', { className: 'avatar', src: url, alt: '', referrerPolicy: 'no-referrer' });
+      let h = 0;
+      for (const c of id) h = (h * 31 + c.charCodeAt(0)) % CORES_AVATAR.length;
+      return el('span', { className: 'avatar', style: `background: ${CORES_AVATAR[h]}` }, (nome || id).trim()[0].toUpperCase());
+    }
+    const pessoa = (id, nome, url) => el('div', { className: 'pessoa' }, avatar(id, nome, url), el('div', {}, nome));
+
+    function barra(valor, alerta) {
+      const b = el('div', { className: 'barra' + (alerta ? ' alerta' : '') }, el('i', { style: `width: ${Math.min(valor ?? 0, 100)}%` }));
+      return el('div', { className: 'com-barra' }, el('span', { className: 'num' }, pct(valor)), b);
+    }
+
+    // --- Conexão + salas ao vivo (socket, a cada 2 s) ---
+    const socket = io();
+    function estadoConexao(on, texto) {
+      $('ponto-conexao').className = 'ponto ' + (on ? 'on' : 'off');
+      $('texto-conexao').textContent = texto;
+    }
+    socket.on('connect', () => {
+      estadoConexao(true, 'Ao vivo');
+      socket.emit('join-room', { clientType: 'admin' });
+    });
+    socket.on('disconnect', () => estadoConexao(false, 'Desconectado'));
+    socket.on('acesso-negado', ({ motivo }) => {
+      estadoConexao(false, 'Acesso negado');
+      toast(`${motivo}.`, 'erro');
+    });
+
+    // Atualiza as salas no lugar (não recria a cada 2 s): assim borda e barra fazem transição e só sala nova anima a entrada
+    socket.on('admin-status-salas', ({ salas_ativas: salas }) => {
+      $('contagem-salas').textContent = salas.length ? `${salas.length} sala(s)` : '';
+      const lista = $('salas');
+      if (!salas.length) return lista.replaceChildren(el('div', { className: 'painel vazio surge' }, 'Nenhuma sala ativa'));
+      const ids = new Set(salas.map((s) => s.streamerId));
+      for (const n of [...lista.children]) if (!ids.has(n.dataset.id)) n.remove(); // inclui o "Nenhuma sala ativa"
+      for (const s of salas) {
+        const novo = cartaoSala(s);
+        const velho = [...lista.children].find((n) => n.dataset.id === s.streamerId);
+        if (!velho) { novo.classList.add('surge'); lista.append(novo); continue; }
+        const [n, v] = [[...novo.children], [...velho.children]];
+        for (let i = 0; i < 3; i++) v[i].replaceWith(n[i]);
+        v[3].firstChild.textContent = n[3].firstChild.textContent; // barra: mesmo nó, só muda a largura
+        v[3].querySelector('i').style.width = n[3].querySelector('i').style.width;
+        velho.className = novo.className;
+      }
+    });
+
+    function cartaoSala(s) {
+      const emAcao = s.modoAtual === 'acao';
+      const total = s.tempoAcaoSegundos + s.tempoStandbySegundos;
+      const conexao = (rotulo, on) => el('span', {}, el('span', { className: 'ponto ' + (on ? 'on' : '') }), rotulo);
+      const bloco = (rotulo, valor) => el('div', {}, el('small', {}, rotulo), el('b', {}, valor));
+      const sala = el('div', { className: 'painel sala' + (emAcao ? ' acao' : '') },
+        el('div', { className: 'sala-topo' },
+          pessoa(s.streamerId, s.nomeCanal),
+          el('span', { className: 'modo ' + (emAcao ? 'acao' : 'standby') }, emAcao ? 'AÇÃO' : 'STANDBY')),
+        el('div', { className: 'conexoes' }, conexao('Painel', s.painelConectado), conexao('OBS', s.obsOverlayConectado)),
+        el('div', { className: 'numeros' },
+          bloco('Em ação', tempo(s.tempoAcaoSegundos)), bloco('Em standby', tempo(s.tempoStandbySegundos)),
+          bloco('Cartas lidas', numero(s.cartasLidasSessao)), bloco('Buscas manuais', numero(s.buscasManuaisSessao))),
+        barra(total ? +(100 * s.tempoAcaoSegundos / total).toFixed(0) : 0));
+      sala.dataset.id = s.streamerId;
+      return sala;
+    }
+
+    // --- Streamers ---
+    function botaoCopiar(texto, url) {
+      const b = el('button', { type: 'button' }, texto);
+      b.onclick = () => copiar(b, url);
+      return b;
+    }
+
+    const ORIGEM = { email: 'E-mail', admin: 'Admin', twitch: 'Twitch' };
+    async function carregarStreamers() {
+      const todos = await api('/api/admin/streamers');
+      const pendentes = todos.filter((s) => s.status === 'pendente');
+      const streamers = todos.filter((s) => s.status !== 'pendente');
+
+      $('secao-pendentes').hidden = !pendentes.length;
+      $('contagem-pendentes').textContent = `${pendentes.length} conta(s)`;
+      $('pendentes').replaceChildren(...pendentes.map((s) => {
+        const aprovar = el('button', { type: 'button', className: 'primario' }, 'Aprovar');
+        aprovar.onclick = () => api(`/api/admin/streamers/${encodeURIComponent(s.id)}/aprovar`, { method: 'POST' })
+          .then(() => { toast(`${s.nome_canal} aprovado.`); return carregarStreamers(); }).catch(mostrarErro);
+        const recusar = el('button', { type: 'button', className: 'perigo' }, 'Recusar');
+        recusar.onclick = async () => {
+          const ok = await confirmar({
+            titulo: `Recusar ${s.nome_canal}?`, icone: 'user-x', conteudo: 'O cadastro será apagado.',
+            aviso: 'Não dá para desfazer: a pessoa precisa se cadastrar de novo.', botao: 'Recusar', perigo: true,
+          });
+          if (!ok) return;
+          api(`/api/admin/streamers/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
+            .then(() => { toast(`Cadastro de ${s.nome_canal} recusado.`); return carregarStreamers(); }).catch(mostrarErro);
+        };
+        return el('tr', {},
+          td(pessoa(s.id, s.nome_canal, s.avatar_url)),
+          td(s.email ? `${s.email} ${s.email_verificado ? '✓ confirmado' : '· não confirmado'}` : null, 'suave'),
+          td(ORIGEM[s.origem] || s.origem, 'suave'),
+          td(new Date(s.criado_em).toLocaleString('pt-BR'), 'suave mono'),
+          td(el('span', { style: 'display:flex; gap:8px; justify-content:flex-end' }, aprovar, recusar)));
+      }));
+
+      $('contagem-streamers').textContent = `${streamers.filter((s) => s.ativo).length} ativo(s) de ${streamers.length}`;
+      $('streamers').replaceChildren(...streamers.map((s) => {
+        // Admin não se desativa pelo painel (o servidor também recusa)
+        const status = s.admin
+          ? el('span', { className: 'status' }, el('span', { className: 'pilula' }, 'Admin'))
+          : null;
+        const interruptor = el('button', {
+          type: 'button', className: 'interruptor', role: 'switch', title: s.ativo ? 'Desativar acesso' : 'Ativar acesso',
+        });
+        interruptor.setAttribute('aria-checked', s.ativo);
+        interruptor.setAttribute('aria-label', `Acesso de ${s.nome_canal}`);
+        interruptor.onclick = async () => {
+          const ok = !s.ativo || await confirmar({
+            titulo: `Desativar ${s.nome_canal}?`, icone: 'power', conteudo: 'O painel e o OBS abertos serão desconectados.',
+            aviso: 'A conta perde o acesso até ser ativada de novo.', botao: 'Desativar', perigo: true,
+          });
+          if (!ok) return;
+          api(`/api/admin/streamers/${encodeURIComponent(s.id)}`, { method: 'PATCH', body: JSON.stringify({ ativo: !s.ativo }) })
+            .then(() => { toast(`${s.nome_canal} ${s.ativo ? 'desativado' : 'ativado'}.`); return carregarStreamers(); })
+            .catch(mostrarErro);
+        };
+        return el('tr', {},
+          td(pessoa(s.id, s.nome_canal, s.avatar_url)),
+          td(status || el('span', { className: 'status' }, interruptor,
+            el('span', { className: s.ativo ? '' : 'apagado' }, s.ativo ? 'Ativo' : 'Desativado'))),
+          td(el('span', { style: 'display:flex; gap:8px' },
+            botaoCopiar('Link do Painel', s.links.painel), botaoCopiar('Link do OBS', s.links.overlay))),
+          td(new Date(s.criado_em).toLocaleDateString('pt-BR'), 'suave mono'));
+      }));
+    }
+
+    $('form-streamer').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const canal = $('novo-canal');
+      api('/api/admin/streamers', { method: 'POST', body: JSON.stringify({ nome_canal: canal.value }) })
+        .then(() => { toast(`Streamer ${canal.value} criado.`); canal.value = ''; return carregarStreamers(); })
+        .catch(mostrarErro);
+    });
+
+    // --- Telemetria (doc §4) ---
+    async function carregarTelemetria() {
+      const { totais, por_streamer: linhas } = await api('/api/admin/telemetria');
+      const kpi = (rotulo, valor, dica) => el('div', { className: 'painel kpi', title: dica },
+        el('div', { className: 'rotulo' }, rotulo), el('div', { className: 'valor' }, valor), el('div', { className: 'dica' }, dica));
+      $('kpis').replaceChildren(
+        kpi('Sessões', numero(totais.sessoes), 'Aberturas de painel/overlay'),
+        kpi('Cartas lidas', numero(totais.cartas_camera), 'Pela câmera, sem repetição'),
+        kpi('% em Ação', pct(totais.pct_acao), 'Ação ÷ tempo com painel aberto'),
+        kpi('Tempo em Ação', tempo(totais.tempo_acao_segundos), 'Custo real de servidor'),
+        kpi('Contingência manual', pct(totais.taxa_contingencia_manual), 'Buscas manuais ÷ leituras totais'),
+      );
+      $('telemetria').replaceChildren(...linhas.map((r) => el('tr', {},
+        td(pessoa(r.streamer_id, r.nome_canal)), td(numero(r.sessoes), 'num'), td(tempo(r.duracao_media_segundos), 'num'),
+        td(tempo(r.tempo_acao_segundos), 'num'), td(tempo(r.tempo_standby_segundos), 'num'), td(barra(r.pct_acao)),
+        td(numero(r.cartas_camera), 'num'), td(numero(r.buscas_manuais), 'num'),
+        td(barra(r.taxa_contingencia_manual, r.taxa_contingencia_manual > ALERTA_CONTINGENCIA_PCT)),
+        td(r.score_medio, 'num'))));
+      $('atualizado-em').textContent = `atualizado às ${new Date().toLocaleTimeString('pt-BR')}`;
+    }
+    $('atualizar-telemetria').onclick = function () {
+      this.classList.add('girando');
+      Promise.all([carregarTelemetria(), new Promise((r) => setTimeout(r, 600))]) // gira ao menos uma volta
+        .catch(mostrarErro).finally(() => this.classList.remove('girando'));
+    };
+    setInterval(() => carregarTelemetria().catch(mostrarErro), FLUSH_TELEMETRIA_MS);
+
+    $('sair').onclick = () => fetch('/auth/logout', { method: 'POST' }).finally(() => location.replace('/'));
+
+    carregarStreamers().catch(mostrarErro);
+    carregarTelemetria().catch(mostrarErro);
+    // Cadastros novos aparecem na fila sem recarregar a página
+    setInterval(() => carregarStreamers().catch(mostrarErro), FLUSH_TELEMETRIA_MS);
+  </script>
+</body>
+</html>

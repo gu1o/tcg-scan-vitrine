@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minha conta — TCG Scan</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    :root { --largura: 1080px; }
+    main { display: grid; gap: 20px; }
+
+    /* Logo SVG no Header */
+    .logo-svg {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--raio-md);
+      background: #090b0e;
+      border: 1px solid var(--borda-forte);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .marca-texto {
+      font-family: var(--font-display);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .marca-texto .ouro { color: var(--destaque); }
+
+    /* 1. Faixa Compacta de Perfil */
+    .perfil-topo {
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .perfil-identidade {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .perfil-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: var(--raio-md);
+      background: var(--destaque-sutil);
+      border: 1px solid var(--destaque-borda);
+      color: var(--destaque);
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .perfil-dados h2 {
+      font-size: 18px;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .perfil-dados h2 button { padding: 4px 6px; }
+    #form-nome { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    #form-nome input { flex: 1; min-width: 180px; }
+    #form-nome .aviso { flex-basis: 100%; margin-top: 4px; }
+    .modal .troca {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      background: var(--superficie-input);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio-md);
+      overflow-wrap: anywhere;
+    }
+    .modal .de { color: var(--suave); text-decoration: line-through; }
+    .modal .para { font-weight: 700; }
+    .modal .troca svg { color: var(--suave); }
+    .perfil-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--suave);
+    }
+    .perfil-meta .divisor { color: var(--borda-forte); }
+    .perfil-status {
+      text-align: right;
+      max-width: 420px;
+    }
+    .perfil-status p {
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: var(--suave);
+    }
+    @media (max-width: 760px) {
+      .perfil-status { text-align: left; max-width: 100%; }
+    }
+
+    /* Selos técnicos (4px radius) */
+    .selo.pendente   { background: var(--ambar-sutil); border-color: var(--ambar-borda); color: var(--ambar); }
+    .selo.ativo      { background: var(--verde-sutil); border-color: var(--verde-borda); color: var(--verde); }
+    .selo.desativado { background: var(--vermelho-sutil); border-color: var(--vermelho-borda); color: var(--vermelho); }
+
+    /* 2. Bento Grid de Estatísticas (Total + Maior Valor + Menor Valor) */
+    .cabecalho-bloco {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: -8px;
+    }
+    .cabecalho-bloco h3 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--suave);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bento-metricas {
+      display: grid;
+      grid-template-columns: 230px 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 920px) {
+      .bento-metricas { grid-template-columns: 1fr; }
+    }
+
+    /* Card 1: Contador de Cartas Analisadas */
+    .card-contador {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      background:
+        radial-gradient(220px 140px at 100% 0%, rgba(16, 185, 129, 0.08), transparent),
+        var(--superficie);
+    }
+    .contador-topo {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--suave);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .contador-icone {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--raio-sm);
+      background: var(--verde-sutil);
+      border: 1px solid var(--verde-borda);
+      color: var(--verde);
+      display: grid;
+      place-items: center;
+    }
+    .contador-numero {
+      font-family: var(--font-mono);
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--texto);
+      font-variant-numeric: tabular-nums;
+    }
+    .contador-rodape {
+      font-size: 12px;
+      color: var(--apagado);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Cards 2 e 3: Maior Pull e Menor Valor */
+    .card-extremo {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      position: relative;
+    }
+    .card-extremo.destaque-ouro {
+      border-color: var(--destaque-borda);
+      background:
+        radial-gradient(280px 160px at 100% 0%, rgba(245, 158, 11, 0.09), transparent),
+        var(--superficie);
+    }
+    .extremo-topo {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tag-extremo {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: var(--raio-sm);
+    }
+    .tag-extremo.ouro {
+      background: var(--destaque-sutil);
+      border: 1px solid var(--destaque-borda);
+      color: var(--destaque-2);
+    }
+    .tag-extremo.neutro {
+      background: var(--superficie-2);
+      border: 1px solid var(--borda);
+      color: var(--suave);
+    }
+
+    /* Corpo com Miniatura da Carta */
+    .pull-vitrine {
+      display: grid;
+      grid-template-columns: 68px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+    .pull-thumb {
+      width: 68px;
+      height: 94px;
+      border-radius: var(--raio-md);
+      border: 1px solid var(--borda-forte);
+      object-fit: cover;
+      background: var(--superficie-input);
+      box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.65);
+      display: block;
+    }
+    .pull-info {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+    .pull-nome {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--texto);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pull-colecao {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--suave);
+    }
+    .pull-preco {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pull-preco.alto { color: var(--verde); }
+    .pull-preco.baixo { color: var(--texto); }
+
+    /* Estado Vazio (Quando nenhuma carta foi lida ainda) */
+    .pull-vazio {
+      display: grid;
+      grid-template-columns: 68px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+    .pull-silhueta {
+      width: 68px;
+      height: 94px;
+      border-radius: var(--raio-md);
+      border: 1px dashed var(--borda-forte);
+      background: rgba(12, 15, 20, 0.5);
+      display: grid;
+      place-items: center;
+      color: var(--apagado);
+    }
+
+    /* 3. Grid Operacional Inferior (Links OBS + Conexões/Segurança) */
+    .grade-operacional {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    /* Conta pendente/desativada não tem links: a coluna da direita ocupa a largura toda */
+    .grade-operacional:has(> #links[hidden]) { grid-template-columns: 1fr; }
+    @media (max-width: 860px) {
+      .grade-operacional { grid-template-columns: 1fr; }
+    }
+
+    .cartao-bloco {
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+    .cartao-bloco h2 {
+      font-size: 15px;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cartao-bloco p {
+      margin: 0;
+      color: var(--suave);
+      font-size: 13px;
+    }
+
+    .link { display: grid; gap: 6px; }
+    .link-cabecalho {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--suave);
+    }
+    .link .linha { display: flex; gap: 6px; }
+    .link input {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--suave);
+    }
+    .acoes-links {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--borda);
+    }
+
+    .coluna-lateral {
+      display: grid;
+      gap: 16px;
+    }
+
+    .externa {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--superficie-input);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio-md);
+    }
+    .externa .nome { flex: 1; font-weight: 600; }
+    .externa button { width: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <div class="logo-svg" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
+          <rect x="7" y="4" width="18" height="24" rx="3" stroke="#F59E0B" stroke-width="2.5"/>
+          <path d="M20 8.5L20.9 10.4L23 10.7L21.5 12.1L21.8 14.2L20 13.2L18.2 14.2L18.5 12.1L17 10.7L19.1 10.4L20 8.5Z" fill="#F59E0B"/>
+          <line x1="3" y1="16" x2="29" y2="16" stroke="#10B981" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h1>
+        <span class="marca-texto"><span class="ouro">TCG</span> SCAN</span>
+        <small>Minha conta</small>
+      </h1>
+      <button type="button" id="link-admin" onclick="location.href = '/admin'" hidden>
+        <i data-lucide="shield"></i> Painel administrativo
+      </button>
+      <button type="button" id="sair"><i data-lucide="log-out"></i> Sair</button>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Novo aceite: a Política de Privacidade mudou (VERSAO_TERMOS) desde o último aceite desta conta -->
+    <section class="cartao cartao-bloco" id="termos" hidden>
+      <div>
+        <h2><i data-lucide="file-text"></i> Política de Privacidade atualizada</h2>
+        <p style="margin-top:4px;">
+          A política mudou desde o seu último aceite. Leia a versão nova e aceite para voltar a ver seus links do Painel e do OBS.
+          O Painel e o OBS que já estão abertos continuam funcionando. Se não concordar, você pode excluir sua conta abaixo.
+        </p>
+      </div>
+      <div class="acoes-links">
+        <button type="button" id="ler-termos"><i data-lucide="external-link"></i> Ler a política</button>
+        <button type="button" class="primario" id="aceitar-termos"><i data-lucide="check"></i> Li e aceito</button>
+      </div>
+    </section>
+
+    <!-- 1. FAIXA UNIFICADA DE PERFIL E STATUS -->
+    <section class="cartao perfil-topo">
+      <div class="perfil-identidade">
+        <div class="perfil-avatar" id="avatar-inicial">T</div>
+        <div class="perfil-dados">
+          <h2 id="titulo-canal">
+            <span id="dado-canal">—</span>
+            <button type="button" id="editar-nome" title="Editar nome do canal" aria-label="Editar nome do canal" hidden><i data-lucide="pencil"></i></button>
+          </h2>
+          <form id="form-nome" hidden>
+            <input name="nome_canal" maxlength="100" required aria-label="Nome do canal">
+            <button class="primario">Salvar</button>
+            <button type="button" id="cancelar-nome">Cancelar</button>
+            <p class="aviso" role="status"></p>
+          </form>
+          <div class="perfil-meta">
+            <span class="mono" id="dado-email">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="perfil-status">
+        <span class="selo" id="selo"></span>
+        <p id="texto-status"></p>
+      </div>
+    </section>
+
+    <!-- 2. VITRINE DE DESEMPENHO (TOTAL + MAIOR PULL + MENOR VALOR) -->
+    <div class="cabecalho-bloco">
+      <h3><i data-lucide="bar-chart-2"></i> Resumo de aberturas na live</h3>
+    </div>
+
+    <section class="bento-metricas" aria-label="Estatísticas de cartas analisadas">
+      <!-- Card 1: Total Analisado -->
+      <div class="cartao card-contador">
+        <div class="contador-topo">
+          <span>Cartas analisadas</span>
+          <span class="contador-icone"><i data-lucide="scan-line"></i></span>
+        </div>
+        <div class="contador-numero" id="stat-total-cartas">0</div>
+        <div class="contador-rodape">
+          <i data-lucide="camera"></i>
+          <span id="stat-subtexto">Webcam + busca manual</span>
+        </div>
+      </div>
+
+      <!-- Card 2: Maior Pull -->
+      <div class="cartao card-extremo destaque-ouro">
+        <div class="extremo-topo">
+          <span class="tag-extremo ouro">★ Maior valor aberto</span>
+          <span class="suave mono" style="font-size:11px;" id="maior-data"></span>
+        </div>
+        <div id="slot-maior-carta"></div>
+      </div>
+
+      <!-- Card 3: Menor Valor -->
+      <div class="cartao card-extremo">
+        <div class="extremo-topo">
+          <span class="tag-extremo neutro">Menor valor aberto</span>
+          <span class="suave mono" style="font-size:11px;" id="menor-data"></span>
+        </div>
+        <div id="slot-menor-carta"></div>
+      </div>
+    </section>
+
+    <!-- 3. ÁREA OPERACIONAL (LINKS OBS + CONEXÕES E CHAVE) -->
+    <div class="grade-operacional">
+      <section class="cartao cartao-bloco" id="links" hidden>
+        <div>
+          <h2><i data-lucide="sliders-horizontal"></i> Links de operação (Webcam & OBS)</h2>
+          <p style="margin-top:4px;">
+            Abra o <strong>Painel</strong> no navegador com a webcam. Adicione o link do <strong>OBS</strong> como Fonte de Navegador (fundo transparente).
+            Não compartilhe: quem tiver o link controla seu overlay.
+          </p>
+        </div>
+
+        <div class="link">
+          <div class="link-cabecalho">
+            <span>Painel do Streamer (Captura da Webcam)</span>
+          </div>
+          <div class="linha">
+            <input id="link-painel" type="password" readonly>
+            <button type="button" data-revelar="link-painel" title="Mostrar ou ocultar link"><i data-lucide="eye"></i></button>
+            <button type="button" data-copiar="link-painel"><i data-lucide="copy"></i> Copiar</button>
+          </div>
+        </div>
+
+        <div class="link">
+          <div class="link-cabecalho">
+            <span>Overlay do OBS Studio (Browser Source · 100% Transparente)</span>
+          </div>
+          <div class="linha">
+            <input id="link-overlay" type="password" readonly>
+            <button type="button" data-revelar="link-overlay" title="Mostrar ou ocultar link"><i data-lucide="eye"></i></button>
+            <button type="button" data-copiar="link-overlay"><i data-lucide="copy"></i> Copiar</button>
+          </div>
+        </div>
+
+        <div class="acoes-links">
+          <button type="button" class="primario" id="abrir-painel">
+            <i data-lucide="external-link"></i> Abrir Painel da Webcam
+          </button>
+          <button type="button" class="perigo" id="nova-chave">
+            <i data-lucide="key-round"></i> Gerar nova chave
+          </button>
+        </div>
+      </section>
+
+      <div class="coluna-lateral">
+        <section class="cartao cartao-bloco" id="secao-externas" hidden>
+          <div>
+            <h2><i data-lucide="plug"></i> Contas conectadas</h2>
+            <p style="margin-top:4px;">Entre também com estas contas, sem e-mail e senha.</p>
+          </div>
+          <div id="externas" style="display:grid; gap:8px;"></div>
+        </section>
+
+        <section class="cartao cartao-bloco">
+          <h2><i data-lucide="shield-check"></i> Segurança em live</h2>
+          <p>
+            Seus links permanecem ocultos com máscara por padrão para evitar que a chave de acesso apareça acidentalmente caso você abra esta página durante a transmissão.
+          </p>
+        </section>
+
+        <section class="cartao cartao-bloco" id="secao-excluir" hidden>
+          <h2><i data-lucide="trash-2"></i> Excluir conta</h2>
+          <p>Apaga sua conta, seu e-mail e seus links. Os dados de uso ficam guardados só de forma anônima. Não dá para desfazer.</p>
+          <div>
+            <button type="button" class="perigo" id="excluir-conta"><i data-lucide="trash-2"></i> Excluir minha conta</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/comum.js"></script>
+  <script>
+    const TEXTO_STATUS = {
+      pendente: 'Conta criada. Aguardando liberação do administrador: assim que for aprovada, seus links aparecem aqui.',
+      ativo: 'Acesso liberado para leitura e overlay no OBS.',
+      desativado: 'Seu acesso foi desativado pelo administrador.',
+    };
+    const ROTULO_STATUS = { pendente: 'Aguardando liberação', ativo: 'Ativo', desativado: 'Desativado' };
+
+    const brl = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+
+    async function api(url, opcoes) {
+      const resp = await fetch(url, opcoes);
+      if (resp.status === 401) return location.replace('/');
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.erro || resp.statusText);
+      return dados;
+    }
+    const mostrarErro = (e) => toast(e.message, 'erro');
+
+    function mostrarLinks(links) {
+      $('links').hidden = !links;
+      if (!links) return;
+      $('link-painel').value = links.painel;
+      $('link-overlay').value = links.overlay;
+      $('abrir-painel').onclick = () => window.open(links.painel, '_blank', 'noopener');
+    }
+
+    // Monta o visual da carta (Maior Pull ou Menor Valor) ou o estado vazio
+    function montarSlotCarta(containerId, carta, classePreco) {
+      const alvo = $(containerId);
+      if (!carta) {
+        alvo.replaceChildren(
+          el('div', { className: 'pull-vazio' },
+            el('div', { className: 'pull-silhueta' }, '—'),
+            el('div', { className: 'pull-info' },
+              el('div', { className: 'pull-nome', style: 'color:var(--suave); font-size:14px;' }, 'Nenhuma carta lida'),
+              el('div', { className: 'pull-colecao' }, 'Abra boosters no painel para registrar'),
+              el('div', { className: 'pull-preco mono', style: 'color:var(--apagado); font-size:18px;' }, 'R$ —')
+            )
+          )
+        );
+        return;
+      }
+
+      alvo.replaceChildren(
+        el('div', { className: 'pull-vitrine' },
+          el('img', { className: 'pull-thumb', src: carta.url_imagem, alt: carta.nome }),
+          el('div', { className: 'pull-info' },
+            el('div', { className: 'pull-nome', title: carta.nome }, carta.nome),
+            el('div', { className: 'pull-colecao' }, [carta.numero, carta.raridade].filter(Boolean).join(' · ')),
+            el('div', { className: `pull-preco ${classePreco}` }, brl(carta.preco_medio))
+          )
+        )
+      );
+    }
+
+    function renderizarEstatisticas(stats) {
+      const total = stats?.total_cartas ?? 0;
+      $('stat-total-cartas').textContent = Number(total).toLocaleString('pt-BR');
+      $('maior-data').textContent = stats?.maior_carta?.colecao || '';
+      $('menor-data').textContent = stats?.menor_carta?.colecao || '';
+      montarSlotCarta('slot-maior-carta', stats?.maior_carta, 'alto');
+      montarSlotCarta('slot-menor-carta', stats?.menor_carta, 'baixo');
+    }
+
+    let contaAtual = null;
+    async function carregar() {
+      const conta = await api('/api/conta');
+      if (!conta) return;
+      contaAtual = conta;
+      $('selo').className = 'selo ' + conta.status;
+      $('selo').textContent = ROTULO_STATUS[conta.status];
+      $('texto-status').textContent = conta.status === 'ativo' && conta.termos_pendentes
+        ? 'Acesso liberado. Aceite a Política de Privacidade atualizada para ver seus links.'
+        : TEXTO_STATUS[conta.status];
+      $('termos').hidden = !conta.termos_pendentes;
+      $('secao-excluir').hidden = conta.admin; // admin não se exclui pelo portal (o servidor também recusa)
+      $('dado-canal').textContent = conta.nome_canal;
+      mostrarEdicaoNome(conta);
+      $('dado-email').textContent = conta.email || '—';
+      $('avatar-inicial').textContent = (conta.nome_canal || conta.id || 'T').trim()[0].toUpperCase();
+      $('link-admin').hidden = !conta.admin;
+
+      renderizarEstatisticas(conta.estatisticas);
+
+      mostrarExternas(conta);
+      mostrarLinks(conta.links);
+      if (window.atualizarIcones) atualizarIcones();
+    }
+
+    // Nome do canal: só conta com e-mail e senha edita (na da Twitch ele vem de lá), 1 vez a cada 60 dias
+    const dataBr = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+    function mostrarEdicaoNome(conta) {
+      const botao = $('editar-nome');
+      botao.hidden = !conta.nome_canal_editavel;
+      const travado = !!conta.nome_canal_liberado_em;
+      botao.disabled = travado;
+      botao.title = travado
+        ? `Você poderá trocar o nome do canal a partir de ${dataBr(conta.nome_canal_liberado_em)}`
+        : 'Editar nome do canal';
+      botao.setAttribute('aria-label', botao.title);
+      botao.replaceChildren(iconeLucide(travado ? 'lock' : 'pencil')); // cadeado deixa claro que está bloqueado
+      atualizarIcones();
+    }
+    function editandoNome(sim) {
+      $('titulo-canal').hidden = sim;
+      $('form-nome').hidden = !sim;
+      if (!sim) return;
+      const campo = $('form-nome').elements.nome_canal;
+      campo.value = $('dado-canal').textContent;
+      dicaNome('Só dá para trocar 1 vez a cada 60 dias. Seus links do Painel e do OBS continuam os mesmos.');
+      campo.focus();
+      campo.select();
+    }
+    // Aviso em destaque abaixo do campo; erro do servidor no mesmo lugar, em vermelho
+    function dicaNome(texto, erro = false) {
+      const aviso = $('form-nome').querySelector('.aviso');
+      aviso.classList.toggle('erro', erro);
+      aviso.replaceChildren(iconeLucide(erro ? 'circle-alert' : 'triangle-alert'), texto);
+      atualizarIcones();
+    }
+    // Confirmação antes de gastar a troca dos 60 dias. Resolve true só no botão "Confirmar" (Esc/Cancelar = false)
+    function confirmarTroca(de, para) {
+      return confirmar({
+        titulo: 'Trocar o nome do canal?',
+        icone: 'pencil',
+        conteudo: el('div', { className: 'troca' },
+          el('span', { className: 'de' }, de), iconeLucide('arrow-right'), el('span', { className: 'para' }, para)),
+        aviso: `Depois de confirmar, você só poderá trocar de novo a partir de ${dataBr(Date.now() + 60 * 86400_000)}.`,
+        botao: 'Confirmar troca',
+      });
+    }
+    $('editar-nome').onclick = () => editandoNome(true);
+    $('cancelar-nome').onclick = () => editandoNome(false);
+    $('form-nome').onsubmit = async (e) => {
+      e.preventDefault();
+      const nome = e.target.elements.nome_canal.value.trim();
+      if (nome === $('dado-canal').textContent) return editandoNome(false);
+      if (!(await confirmarTroca($('dado-canal').textContent, nome))) return;
+      try {
+        const r = await api('/api/conta', {
+          method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nome_canal: nome }),
+        });
+        if (!r) return;
+        $('dado-canal').textContent = r.nome_canal;
+        $('avatar-inicial').textContent = r.nome_canal[0].toUpperCase();
+        mostrarEdicaoNome({ nome_canal_editavel: true, nome_canal_liberado_em: r.nome_canal_liberado_em });
+        toast('Nome do canal atualizado.');
+        editandoNome(false);
+      } catch (err) {
+        dicaNome(err.message, true);
+      }
+    };
+
+    // Volta do "Conectar Twitch": mensagem na tela e URL limpa
+    const params = new URLSearchParams(location.search);
+    if (params.has('erro')) toast(params.get('erro'), 'erro');
+    if (params.has('vinculado')) toast('Conta conectada.');
+    if (params.size) history.replaceState(null, '', '/conta');
+
+    function mostrarExternas(conta) {
+      const ligadas = new Map(conta.contas_externas.map((c) => [c.provedor, c.login]));
+      const provedores = new Map(conta.provedores.map((p) => [p.id, p.nome]));
+      for (const id of ligadas.keys()) if (!provedores.has(id)) provedores.set(id, id);
+      $('secao-externas').hidden = !provedores.size;
+      $('externas').replaceChildren(...[...provedores].map(([id, nome]) => {
+        const acao = ligadas.has(id)
+          ? el('span', { className: 'suave mono' }, `@${ligadas.get(id)}`)
+          : el('button', { type: 'button', className: id, onclick: () => location.assign(`/auth/${id}?modo=vincular`) }, logoProvedor(id), `Conectar ${nome}`);
+        return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao);
+      }));
+    }
+
+    for (const b of document.querySelectorAll('[data-copiar]')) {
+      b.onclick = () => copiar(b, $(b.dataset.copiar).value);
+    }
+
+    for (const b of document.querySelectorAll('[data-revelar]')) {
+      b.onclick = () => {
+        const input = $(b.dataset.revelar);
+        const oculto = input.type === 'password';
+        input.type = oculto ? 'text' : 'password';
+        b.innerHTML = `<i data-lucide="${oculto ? 'eye-off' : 'eye'}"></i>`;
+        if (window.atualizarIcones) atualizarIcones();
+      };
+    }
+
+    $('nova-chave').onclick = async () => {
+      const ok = await confirmar({
+        titulo: 'Gerar nova chave?',
+        icone: 'key-round',
+        conteudo: 'Os links atuais param de funcionar e o Painel e o OBS abertos serão desconectados.',
+        aviso: 'Depois, copie os links novos para o OBS e abra o Painel de novo.',
+        botao: 'Gerar nova chave',
+        perigo: true,
+      });
+      if (!ok) return;
+      api('/api/conta/nova-chave', { method: 'POST' }).then((r) => {
+        if (!r) return;
+        mostrarLinks(r.links);
+        toast('Chave nova gerada. Copie os links novos para o OBS.');
+      }).catch(mostrarErro);
+    };
+
+    $('ler-termos').onclick = () => window.open('/privacidade', '_blank', 'noopener');
+    $('aceitar-termos').onclick = () => api('/api/conta/aceitar-termos', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ versao: contaAtual.termos_versao }), // a versão que esta página mostrou
+    }).then((r) => {
+      if (!r) return;
+      toast('Aceite registrado.');
+      return carregar();
+    }).catch(mostrarErro);
+
+    // Exclusão: confirma com a senha (conta com e-mail e senha) ou com o nome do canal digitado (conta só da Twitch)
+    $('excluir-conta').onclick = async () => {
+      const comSenha = contaAtual.tem_senha;
+      const campo = el('input', comSenha
+        ? { type: 'password', autocomplete: 'current-password', maxLength: 200 }
+        : { autocomplete: 'off', maxLength: 100 });
+      // Enter no campo confirmaria pelo 1º botão do form (Cancelar): manda para o botão de excluir
+      campo.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        campo.form.querySelector('button[value="confirmar"]').click();
+      });
+      const ok = await confirmar({
+        titulo: 'Excluir sua conta?',
+        icone: 'trash-2',
+        conteudo: el('div', { style: 'display:grid; gap:12px;' },
+          el('p', { className: 'modal-texto' },
+            'Sua conta, seu e-mail, sua senha e os links do Painel e do OBS são apagados, e o Painel e o OBS abertos são desconectados.'),
+          el('label', { className: 'modal-texto', style: 'display:grid; gap:6px;' },
+            comSenha ? 'Digite sua senha para confirmar' : `Digite o nome do canal (${contaAtual.nome_canal}) para confirmar`,
+            campo)),
+        aviso: 'Isto não pode ser desfeito.',
+        botao: 'Excluir conta',
+        perigo: true,
+      });
+      if (!ok) return;
+      try {
+        const r = await api('/api/conta/excluir', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(comSenha ? { senha: campo.value } : { confirmacao: campo.value }),
+        });
+        if (!r) return;
+        location.replace(`/?aviso=${encodeURIComponent('Sua conta foi excluída.')}`);
+      } catch (err) {
+        mostrarErro(err);
+      }
+    };
+
+    $('sair').onclick = () => fetch('/auth/logout', { method: 'POST' }).finally(() => location.replace('/'));
+
+    renderizarEstatisticas(null);
+    carregar().catch(mostrarErro);
+    setInterval(() => { if ($('links').hidden) carregar().catch(mostrarErro); }, 30_000);
+  </script>
+</body>
+</html>

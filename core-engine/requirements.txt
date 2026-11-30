@@ -1,0 +1,4 @@
+opencv-python-headless
+numpy
+psycopg[binary]
+faiss-cpu

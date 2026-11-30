@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de Privacidade — TCG Scan</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    :root { --largura: 800px; }
+    body { font-size: 15px; line-height: 1.65; }
+    main { padding-top: 32px; padding-bottom: 64px; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    h2 { font-size: 17px; margin: 32px 0 8px; }
+    p, li { color: #d1d5db; }
+    .rolagem {
+      overflow-x: auto;
+      background: var(--superficie);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio);
+      margin: 16px 0;
+    }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: var(--superficie-input);
+      color: var(--suave);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <img class="logo" src="/icons/simbolo.png" alt="">
+      <h1>TCG Scan <small>Documentação Legal</small></h1>
+      <button type="button" onclick="location.href = '/'"><i data-lucide="arrow-left"></i> Voltar ao início</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Rascunho técnico: revisar com assessoria jurídica e preencher os campos entre colchetes antes de publicar.
+         Mudou o texto → atualizar a data abaixo e VERSAO_TERMOS em backend/server.js (o aceite registra a versão). -->
+    <h1>Política de Privacidade</h1>
+    <p class="suave mono">TCG Scan · versão de 10/11/2026</p>
+
+    <p>Esta política explica quais dados pessoais o TCG Scan trata, para quê e quais são os seus direitos,
+       conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").</p>
+
+    <h2>1. Quem é o controlador</h2>
+    <p>Guilherme da Silva Ribeiro, pessoa física responsável pelo TCG Scan. Dúvidas, pedidos sobre seus dados e reclamações:
+       <a href="mailto:contato@tcg-scan.com">contato@tcg-scan.com</a>.</p>
+
+    <h2>2. Quais dados tratamos e por quê</h2>
+    <div class="rolagem">
+      <table>
+        <thead><tr><th>Dado</th><th>Finalidade</th><th>Base legal (LGPD art. 7º)</th></tr></thead>
+        <tbody>
+          <tr><td>Nome de usuário e nome do canal</td><td>Identificar sua conta e sua sala no painel e no overlay</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>E-mail</td><td>Login e comunicações sobre a conta</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>Senha</td><td>Login. Guardamos apenas um resumo criptográfico (scrypt); a senha em si nunca é armazenada</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>Dados de uso: tempo com o painel aberto, tempo em ação e em espera, cartas reconhecidas, buscas manuais</td><td>Funcionamento, melhoria do reconhecimento e controle de custo de servidor</td><td>Legítimo interesse (IX)</td></tr>
+          <tr><td>Data e versão do aceite desta política</td><td>Comprovar o aceite</td><td>Cumprimento de obrigação legal (II)</td></tr>
+          <tr><td>Endereço IP</td><td>Limitar tentativas de login e cadastro (proteção contra abuso). Fica só na memória do servidor por até 1 hora e não é gravado em banco</td><td>Legítimo interesse (IX)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>Imagens da webcam:</strong> o painel envia apenas o recorte da área da carta. A imagem é comparada em memória
+       com o catálogo e descartada; não gravamos nem compartilhamos frames da câmera.</p>
+    <p>Não tratamos dados pessoais sensíveis (LGPD art. 5º, II).</p>
+
+    <h2>3. Cookies</h2>
+    <p>Usamos um único cookie, <code>sessao</code>, estritamente necessário para manter você conectado (30 dias).
+       Não usamos cookies de publicidade ou rastreamento.</p>
+
+    <h2>4. Compartilhamento</h2>
+    <p>Não vendemos nem compartilhamos seus dados para fins comerciais. As páginas carregam a fonte tipográfica do
+       Google Fonts, o que expõe seu endereço IP ao Google ao abrir a página. Os dados ficam em servidores da
+       Hostinger, no Brasil, que atua como operadora. Os e-mails da conta (confirmação, redefinição de senha e avisos)
+       são enviados pela Resend, que recebe apenas o endereço de destino e o conteúdo da mensagem.</p>
+
+    <h2>5. Segurança</h2>
+    <ul>
+      <li>Conexão protegida por HTTPS (TLS).</li>
+      <li>E-mail guardado cifrado (AES-256-GCM), com a chave fora do banco de dados.</li>
+      <li>Senha, chave de acesso dos links e tokens de sessão guardados apenas como resumo criptográfico.</li>
+      <li>Login com código de uso único (60 segundos) e PKCE; sessões podem ser encerradas a qualquer momento.</li>
+    </ul>
+    <p>Em caso de incidente de segurança que possa causar risco ou dano relevante, comunicaremos você e a ANPD (art. 48).</p>
+
+    <h2>6. Por quanto tempo guardamos</h2>
+    <p>Enquanto a conta existir. Cadastros recusados são apagados na hora. Ao excluir a conta, os dados de
+       identificação são apagados; os dados de uso podem ser mantidos de forma anonimizada para estatística.</p>
+
+    <h2>7. Seus direitos (art. 18)</h2>
+    <p>Você pode pedir confirmação e acesso aos seus dados, correção, anonimização, portabilidade, eliminação,
+       informação sobre compartilhamento e revogação do consentimento, pelo e-mail <a href="mailto:contato@tcg-scan.com">contato@tcg-scan.com</a>.
+       Também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+    <h2>8. Mudanças nesta política</h2>
+    <p>Se esta política mudar de forma relevante, avisaremos você antes de a mudança valer.</p>
+  </main>
+  <script src="/comum.js"></script>
+</body>
+</html>

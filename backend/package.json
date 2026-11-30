@@ -1,0 +1,23 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node contas.js && ../core-engine/.venv/bin/python ../core-engine/reconhecedor.py --selftest",
+    "start": "node --env-file-if-exists=.env server.js",
+    "certificado": "mkdir -p certs && openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout certs/localhost.key -out certs/localhost.crt",
+    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "criar-admin": "node --env-file-if-exists=.env criar-admin.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "fastify": "^5.12.7",
+    "nodemailer": "^10.5.0",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4"
+  }
+}

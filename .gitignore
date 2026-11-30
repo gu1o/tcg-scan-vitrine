@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+__pycache__/
+core-engine/imagens_cache/
+core-engine/scraper.log
+*.jfif
+
+# Segredos (backend/.env tem CHAVE_CRIPTOGRAFIA; certs/ tem a chave TLS de dev)
+.env
+backend/certs/

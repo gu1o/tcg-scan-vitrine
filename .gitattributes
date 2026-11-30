@@ -1,0 +1,2 @@
+# Scripts rodam no bash (WSL/Git Bash): CRLF quebra o shebang e o "set -euo pipefail"
+*.sh text eol=lf

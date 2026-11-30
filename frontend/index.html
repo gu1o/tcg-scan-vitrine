@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TCG Scan — Preço de cartas na live em tempo real</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    /* Estrutura Landing Page (Estilo RiftStream) */
+    .lp-hero {
+      display: grid;
+      grid-template-columns: 1.25fr 400px;
+      gap: 40px;
+      align-items: start;
+      padding: 36px 0 56px;
+      border-bottom: 1px solid var(--borda);
+    }
+    @media (max-width: 960px) {
+      .lp-hero { grid-template-columns: 1fr; }
+    }
+
+    .hero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: var(--raio-sm);
+      background: var(--destaque-sutil);
+      border: 1px solid var(--destaque-borda);
+      color: var(--destaque-2);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .hero-titulo {
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.12;
+      margin: 0 0 14px;
+    }
+
+    .hero-sub {
+      font-size: 16px;
+      color: var(--suave);
+      margin: 0 0 24px;
+      max-width: 600px;
+    }
+
+    .hero-metricas {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .metrica {
+      background: var(--superficie);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio-md);
+      padding: 10px 14px;
+    }
+    .metrica b {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 18px;
+      color: var(--texto);
+    }
+    .metrica span {
+      font-size: 12px;
+      color: var(--suave);
+    }
+
+    /* Preview simulando o OBS na Hero */
+    .obs-preview {
+      background: #06080b;
+      border: 1px solid var(--borda);
+      border-radius: var(--raio);
+      padding: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .obs-preview-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--apagado);
+      margin-bottom: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .obs-cena {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px;
+      border-radius: var(--raio-md);
+      background:
+        linear-gradient(45deg, #0d1117 25%, transparent 25%),
+        linear-gradient(-45deg, #0d1117 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #0d1117 75%),
+        linear-gradient(-45deg, transparent 75%, #0d1117 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      border: 1px dashed var(--borda-forte);
+    }
+    .obs-hud-demo {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(17, 21, 28, 0.95);
+      border: 1px solid var(--borda-forte);
+      border-left: 3px solid var(--destaque);
+      border-radius: var(--raio);
+      padding: 12px 16px;
+      flex: 1;
+    }
+    .obs-carta-mock {
+      width: 52px;
+      height: 72px;
+      flex: none;
+      border-radius: var(--raio-sm);
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      border: 1px solid var(--destaque-borda);
+      object-fit: cover;
+    }
+    .obs-preco-mock {
+      margin-left: auto;
+      text-align: right;
+      font-family: var(--font-mono);
+    }
+    .obs-preco-mock strong {
+      display: block;
+      font-size: 20px;
+      color: var(--verde);
+    }
+
+    /* Card de Autenticação (Direita) */
+    .cartao-auth {
+      padding: 22px;
+      display: grid;
+      gap: 14px;
+      position: sticky;
+      top: 84px;
+    }
+    .abas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--superficie-input);
+      padding: 4px;
+      border-radius: var(--raio-md);
+      border: 1px solid var(--borda);
+    }
+    .abas button {
+      border: none;
+      background: none;
+      padding: 8px;
+      border-radius: var(--raio-sm);
+      color: var(--suave);
+    }
+    .abas { position: relative; }
+    .abas::before {
+      content: '';
+      position: absolute;
+      top: 4px; bottom: 4px; left: 4px;
+      width: calc(50% - 6px);
+      border-radius: var(--raio-sm);
+      background: var(--superficie-2);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+      transition: translate 0.32s cubic-bezier(.2, .7, .3, 1);
+    }
+    .abas[data-aba="cadastro"]::before { translate: calc(100% + 4px) 0; }
+    .abas button { position: relative; transition: color 0.2s; }
+    .abas button[aria-selected="true"] { color: var(--texto); }
+    /* Telas no mesmo lugar da grade: a que sai e a que entra deslizam juntas (swiper); margem negativa evita cortar o foco */
+    .telas { display: grid; overflow: hidden; padding: 3px; margin: -3px; }
+    .telas > form { grid-area: 1 / 1; align-self: start; } /* sem start, o form menor estica até a altura do maior na troca */
+    form { display: grid; gap: 12px; }
+    label { display: grid; gap: 5px; font-size: 13px; color: var(--suave); font-weight: 500; }
+    input, button { padding: 9px 12px; }
+    #erro:not(:empty) {
+      color: var(--vermelho);
+      background: var(--vermelho-sutil);
+      border: 1px solid var(--vermelho-borda);
+      padding: 8px 10px;
+      border-radius: var(--raio-md);
+      font-size: 13px;
+    }
+    #aviso:not(:empty) {
+      color: var(--verde);
+      background: var(--verde-sutil);
+      border: 1px solid var(--verde-borda);
+      padding: 8px 10px;
+      border-radius: var(--raio-md);
+      font-size: 13px;
+    }
+    .link-texto {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--destaque-2);
+      font-weight: 500;
+      justify-self: start;
+      font-size: 13px;
+    }
+    .link-texto:hover { background: none; text-decoration: underline; }
+    label.aceite { display: flex; gap: 8px; align-items: flex-start; color: var(--texto); font-weight: 400; }
+    label.aceite input { margin-top: 3px; padding: 0; }
+    .provedores { display: grid; gap: 8px; }
+    .provedores:empty { display: none; }
+    .ou { display: flex; align-items: center; gap: 10px; color: var(--apagado); font-size: 12px; }
+    .ou::before, .ou::after { content: ''; flex: 1; border-top: 1px solid var(--borda); }
+
+    /* Seções da Landing Page */
+    .secao-lp {
+      padding: 48px 0;
+      border-bottom: 1px solid var(--borda);
+    }
+    .secao-cabecalho {
+      margin-bottom: 28px;
+    }
+    .secao-cabecalho h2 {
+      font-size: 24px;
+      margin: 0 0 6px;
+    }
+    .secao-cabecalho p {
+      margin: 0;
+      color: var(--suave);
+    }
+
+    .grade-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .grade-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .bloco-recurso {
+      padding: 20px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .icone-caixa {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--raio-md);
+      background: var(--destaque-sutil);
+      border: 1px solid var(--destaque-borda);
+      color: var(--destaque);
+      display: grid;
+      place-items: center;
+    }
+    .bloco-recurso h3 {
+      font-size: 16px;
+      margin: 0;
+    }
+    .bloco-recurso p {
+      font-size: 13.5px;
+      color: var(--suave);
+      margin: 0;
+    }
+
+    .passo-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--verde);
+      background: var(--verde-sutil);
+      border: 1px solid var(--verde-borda);
+      padding: 2px 8px;
+      border-radius: var(--raio-sm);
+      justify-self: start;
+    }
+
+    /* FAQ */
+    .faq-lista {
+      display: grid;
+      gap: 10px;
+    }
+    details.faq-item {
+      background: var(--superficie);
+      border: 1px solid var(--borda);
+      border-radius: var(--raio);
+      padding: 14px 18px;
+    }
+    details.faq-item summary {
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item p {
+      margin: 10px 0 0;
+      padding-top: 10px;
+      border-top: 1px solid var(--borda);
+      color: var(--suave);
+      font-size: 13.5px;
+    }
+
+    /* Movimento */
+    .lp-hero > * { animation: surgir 0.6s cubic-bezier(.2, .7, .3, 1) both; }
+    .lp-hero > :nth-child(2) { animation-delay: 0.12s; }
+
+    .bloco-recurso, .faq-item { transition: translate 0.2s, border-color 0.2s, box-shadow 0.2s; }
+    .bloco-recurso:hover { translate: 0 -3px; border-color: var(--borda-forte); }
+    .bloco-recurso .icone-caixa { transition: background 0.25s; }
+    .bloco-recurso:hover .icone-caixa { background: rgba(245, 158, 11, 0.2); }
+    .faq-item:hover { border-color: var(--borda-forte); }
+
+
+    /* Seções entram ao rolar (só navegadores com scroll-driven animations; os outros mostram direto) */
+    @supports (animation-timeline: view()) {
+      .secao-lp .painel, .faq-item {
+        animation: surgir linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+    }
+
+    footer.rodape {
+      padding: 28px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--apagado);
+      font-size: 13px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <img class="logo" src="/icons/simbolo.png" alt="">
+      <h1>TCG Scan <small>Overlay & Reconhecimento para Lives</small></h1>
+      <nav style="display:flex; gap:16px; align-items:center;">
+        <a href="#como-funciona" class="suave">Como funciona</a>
+        <a href="#recursos" class="suave">Recursos</a>
+        <a href="#faq" class="suave">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO SECTION + ACESSO -->
+    <section class="lp-hero">
+      <div>
+        <div class="hero-tag">
+          <i data-lucide="scan-line"></i>
+          <span>OVERLAY PARA OBS STUDIO · TWITCH, KICK E YOUTUBE</span>
+        </div>
+        <h2 class="hero-titulo">O preço da carta na sua live, reconhecido em tempo real.</h2>
+        <p class="hero-sub">
+          Abriu um booster na live? Posicione a carta na área demarcada da sua webcam e o overlay transparente no OBS exibe automaticamente o nome, coleção e cotação em reais.
+        </p>
+
+        <div class="hero-metricas">
+          <div class="metrica">
+            <b>250×350px</b>
+            <span>Área de Ação (ROI) focada</span>
+          </div>
+          <div class="metrica">
+            <b>8 seg</b>
+            <span>Exibição limpa no OBS</span>
+          </div>
+          <div class="metrica">
+            <b>0 instalação</b>
+            <span>Via Browser Source nativo</span>
+          </div>
+        </div>
+
+        <div class="obs-preview">
+          <div class="obs-preview-topo">
+            <span>PREVIEW · O FUNDO É TRANSPARENTE NO OBS</span>
+            <span style="color:var(--verde);">● LEITURA ATIVA</span>
+          </div>
+          <div class="obs-cena">
+            <div class="obs-hud-demo">
+              <img class="obs-carta-mock" src="https://assets.tcgdex.net/pt/sv/sv03.5/199/low.webp" alt="">
+              <div>
+                <div style="font-family:var(--font-display); font-weight:700; font-size:16px;" id="demo-nome">Charizard ex</div>
+                <div style="font-size:12px; color:var(--suave);" id="demo-info">199/165 · Ilustração Rara Especial</div>
+                <div style="font-size:11px; color:var(--apagado); margin-top:4px;" id="demo-faixa">menor oferta <b style="color:var(--texto);">R$ 1.850,00</b></div>
+              </div>
+              <div class="obs-preco-mock">
+                <span style="font-size:10px; text-transform:uppercase; color:var(--suave);" id="demo-rotulo">Preço médio</span>
+                <strong id="demo-preco">R$ 3.915,45</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CARTÃO DE LOGIN / CADASTRO (Lógica Original Preservada) -->
+      <div class="cartao cartao-auth" id="acesso">
+        <div class="abas" role="tablist">
+          <button type="button" role="tab" id="aba-entrar" aria-selected="true">Entrar</button>
+          <button type="button" role="tab" id="aba-cadastro" aria-selected="false">Criar conta</button>
+        </div>
+
+        <div class="telas" id="telas">
+        <form id="form-entrar">
+          <label>E-mail <input name="email" type="email" autocomplete="email" placeholder="seu@email.com" required></label>
+          <label>Senha <input name="senha" type="password" autocomplete="current-password" placeholder="••••••••" required></label>
+          <button class="primario"><i data-lucide="log-in"></i> Entrar no painel</button>
+          <button type="button" class="link-texto" id="ir-esqueci">Esqueci minha senha</button>
+          <div class="ou" hidden>ou</div>
+          <div class="provedores" data-modo="entrar"></div>
+        </form>
+
+        <form id="form-cadastro" hidden>
+          <label>Nome do canal <input name="nome_canal" autocomplete="nickname" maxlength="100" placeholder="Nome exibido na live" required></label>
+          <label>E-mail <input name="email" type="email" autocomplete="email" maxlength="255" placeholder="seu@email.com" required></label>
+          <label>Senha <input name="senha" type="password" autocomplete="new-password" minlength="8" maxlength="200" placeholder="Mínimo de 8 caracteres" required></label>
+          <label class="aceite"><input name="aceite_termos" type="checkbox" required>
+            <span>Li e aceito a <a href="/privacidade" target="_blank">Política de Privacidade</a>.</span></label>
+          <button class="primario"><i data-lucide="user-plus"></i> Criar conta</button>
+          <div class="ou" hidden>ou, sem e-mail e senha</div>
+          <div class="provedores" data-modo="cadastrar"></div>
+        </form>
+
+        <form id="form-esqueci" hidden>
+          <p class="suave" style="margin:0; font-size:13px;">Informe o e-mail da conta. Enviamos um link para criar uma senha nova.</p>
+          <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+          <button class="primario">Enviar link</button>
+          <button type="button" class="link-texto" id="voltar-entrar">Voltar para o login</button>
+        </form>
+        </div>
+
+        <div id="erro" role="alert"></div>
+        <div id="aviso" role="status"></div>
+      </div>
+    </section>
+
+    <!-- PILARES DO SISTEMA -->
+    <section class="secao-lp" id="recursos">
+      <div class="secao-cabecalho">
+        <h2>Projetado para aberturas de boosters ao vivo</h2>
+        <p>Arquitetura leve que não consome o processamento do seu computador durante a transmissão.</p>
+      </div>
+      <div class="grade-4">
+        <div class="painel bloco-recurso">
+          <div class="icone-caixa"><i data-lucide="focus"></i></div>
+          <h3>Área de Ação (ROI)</h3>
+          <p>O painel recorta apenas o quadro exato onde você posiciona a carta, ignorando o restante da mesa e da webcam.</p>
+        </div>
+        <div class="painel bloco-recurso">
+          <div class="icone-caixa"><i data-lucide="zap"></i></div>
+          <h3>Standby Automático</h3>
+          <p>Sem movimento na moldura? O sistema entra em espera sozinho e só envia dados quando uma carta entra em cena.</p>
+        </div>
+        <div class="painel bloco-recurso">
+          <div class="icone-caixa"><i data-lucide="layers"></i></div>
+          <h3>Overlay Transparente</h3>
+          <p>Basta colar sua URL exclusiva como Browser Source no OBS. O card entra animado com o preço e recolhe após 8 segundos.</p>
+        </div>
+        <div class="painel bloco-recurso">
+          <div class="icone-caixa"><i data-lucide="search"></i></div>
+          <h3>Contingência Manual</h3>
+          <p>Se o reflexo do sleeve ou a iluminação dificultar a leitura, digite o número impresso na carta e dispare no overlay na hora.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMO FUNCIONA -->
+    <section class="secao-lp" id="como-funciona">
+      <div class="secao-cabecalho">
+        <h2>Como funciona</h2>
+        <p>Configure o ambiente em menos de dois minutos antes de abrir a live.</p>
+      </div>
+      <div class="grade-3">
+        <div class="painel bloco-recurso">
+          <span class="passo-num">PASSO 01</span>
+          <h3>Crie sua conta e acesse os links</h3>
+          <p>Cadastre seu canal no portal. Assim que sua conta é aprovada pelo administrador, os links do Painel e do OBS ficam disponíveis.</p>
+        </div>
+        <div class="painel bloco-recurso">
+          <span class="passo-num">PASSO 02</span>
+          <h3>Adicione como Browser Source</h3>
+          <p>No OBS Studio, crie uma Fonte de Navegador e cole o seu link exclusivo do Overlay. O fundo já é 100% transparente.</p>
+        </div>
+        <div class="painel bloco-recurso">
+          <span class="passo-num">PASSO 03</span>
+          <h3>Mostre a carta na moldura</h3>
+          <p>Abra o Painel no navegador para ativar a webcam. Ao posicionar a carta no retículo, o preço em reais aparece na live.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PERGUNTAS FREQUENTES -->
+    <section class="secao-lp" id="faq">
+      <div class="secao-cabecalho">
+        <h2>Perguntas frequentes</h2>
+        <p>Dúvidas rápidas sobre operação, privacidade e configuração no OBS.</p>
+      </div>
+      <div class="faq-lista">
+        <details class="faq-item">
+          <summary>Preciso instalar algum plugin ou executável no computador? <i data-lucide="chevron-down"></i></summary>
+          <p>Não. O controle da webcam roda direto no navegador pelo Painel do Streamer e o card da live funciona como uma Fonte de Navegador (Browser Source) padrão no OBS Studio.</p>
+        </details>
+        <details class="faq-item">
+          <summary>As imagens da minha webcam ficam salvas no servidor? <i data-lucide="chevron-down"></i></summary>
+          <p>Não. O painel envia apenas o recorte da área da carta. A imagem é comparada em memória com o catálogo e descartada imediatamente.</p>
+        </details>
+        <details class="faq-item">
+          <summary>E se a câmera não reconhecer uma carta foil ou com muito reflexo? <i data-lucide="chevron-down"></i></summary>
+          <p>O Painel do Streamer possui um campo de Busca Manual de contingência: basta digitar o número da carta (ex: 199 ou 199/165) para exibir o card no overlay do OBS.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Por que minha conta aparece como "Aguardando liberação"? <i data-lucide="chevron-down"></i></summary>
+          <p>Para garantir baixa latência e estabilidade no motor de reconhecimento para todos os canais em live, novos cadastros passam por aprovação rápida no painel administrativo.</p>
+        </details>
+      </div>
+    </section>
+
+    <footer class="rodape">
+      <span>TCG Scan · Reconhecimento e cotações em tempo real para streamers</span>
+      <a href="/privacidade">Política de Privacidade</a>
+    </footer>
+  </main>
+
+  <script src="/comum.js"></script>
+  <script>
+    // Preview: o card entra, fica e recolhe em loop, como o overlay real, com cartas e preços do banco.
+    // A imagem da próxima carta carrega e decodifica enquanto a atual está na tela: a troca nunca espera a rede
+    // nem mostra a imagem anterior. Imagem que falha é pulada. Sem a API, o Charizard do HTML fica parado.
+    const EXIBIR_DEMO_MS = 4200;
+    const reais = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+    function carregarImagem(url) {
+      const img = new Image();
+      img.src = url;
+      return img.decode().then(() => img, () => null);
+    }
+    async function rodarDemo() {
+      const cartas = await fetch('/api/cartas-demo').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+      if (cartas.length < 2) return;
+      const hud = document.querySelector('.obs-hud-demo');
+      const lento = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
+      const animar = (quadros, ms, easing) => hud.animate(quadros, { duration: ms * lento, easing, fill: 'forwards' }).finished;
+      let proxima = carregarImagem(cartas[1].url_imagem);
+      for (let i = 1; ; i++) {
+        const c = cartas[i % cartas.length];
+        const img = await proxima;
+        proxima = carregarImagem(cartas[(i + 1) % cartas.length].url_imagem);
+        if (!img) continue; // pula sem segurar a carta atual por mais uma volta
+        await esperar(EXIBIR_DEMO_MS);
+        await animar({ opacity: [1, 0], transform: ['none', 'translateX(-24px)'] }, 450, 'ease-in');
+        img.className = 'obs-carta-mock';
+        img.alt = '';
+        document.querySelector('.obs-carta-mock').replaceWith(img); // já decodificada: aparece no mesmo quadro
+        $('demo-nome').textContent = c.nome;
+        $('demo-info').textContent = [c.numero, c.raridade].filter(Boolean).join(' · ');
+        // Mesma regra do overlay: sem médio maior que a menor oferta, mostra só a menor oferta
+        const temMedio = c.preco_minimo < c.preco_medio;
+        $('demo-rotulo').textContent = temMedio ? 'Preço médio' : 'Menor oferta';
+        $('demo-preco').textContent = reais(c.preco_medio);
+        $('demo-faixa').replaceChildren(...(temMedio ? ['menor oferta ', el('b', { style: 'color:var(--texto)' }, reais(c.preco_minimo))] : []));
+        await animar({ opacity: [0, 1], transform: ['translateX(-32px) scale(0.96)', 'none'] }, 600, 'cubic-bezier(.16, 1, .3, 1)');
+      }
+    }
+    rodarDemo();
+
+    const params = new URLSearchParams(location.search);
+    if (params.size) history.replaceState(null, '', '/'); // código e mensagens fora do histórico
+    if (params.has('erro')) $('erro').textContent = params.get('erro');
+    if (params.has('aviso')) $('aviso').textContent = params.get('aviso');
+
+    if (params.has('codigo')) {
+      // Volta do provedor (Twitch): troca o código pela sessão com o verificador guardado antes de sair daqui
+      const verificador = sessionStorage.getItem('pkce_verificador');
+      sessionStorage.removeItem('pkce_verificador');
+      postar('/auth/token', { codigo: params.get('codigo'), verificador })
+        .then(() => location.replace('/conta'))
+        .catch((err) => { $('erro').textContent = err.message; });
+    } else {
+      // Já logado: vai direto para a conta
+      fetch('/api/conta').then((r) => { if (r.ok) location.replace('/conta'); });
+    }
+
+    // Telas: 'entrar' | 'cadastro' | 'esqueci' (esta última sem aba própria, abre pelo link)
+    // Ordem das telas da esquerda para a direita: define para que lado o swiper desliza
+    const ORDEM_TELAS = { entrar: 0, esqueci: 1, cadastro: 2 };
+    let telaAtual = 'entrar';
+    function mostrar(tela, { limpar = true } = {}) {
+      $('aba-entrar').setAttribute('aria-selected', tela !== 'cadastro');
+      $('aba-cadastro').setAttribute('aria-selected', tela === 'cadastro');
+      document.querySelector('.abas').dataset.aba = tela === 'cadastro' ? 'cadastro' : 'entrar';
+      if (tela !== telaAtual) deslizar($('form-' + telaAtual), $('form-' + tela), Math.sign(ORDEM_TELAS[tela] - ORDEM_TELAS[telaAtual]));
+      telaAtual = tela;
+      if (limpar) { $('erro').textContent = ''; $('aviso').textContent = ''; }
+    }
+    // A tela que sai e a que entra deslizam juntas; a altura do cartão acompanha
+    function deslizar(sai, entra, lado) {
+      const telas = $('telas');
+      const alturaAntes = telas.offsetHeight; // lida antes de cancelar: vale também no meio de outra troca
+      for (const f of [telas, ...telas.children]) f.getAnimations().forEach((a) => a.cancel());
+      for (const f of telas.children) f.hidden = f !== sai && f !== entra;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return (sai.hidden = true);
+      const opcoes = { duration: 380, easing: 'cubic-bezier(.2, .7, .3, 1)' };
+      sai.animate({ transform: ['none', `translateX(${-lado * 100}%)`], opacity: [1, 0] }, opcoes)
+        .onfinish = () => { sai.hidden = true; };
+      entra.animate({ transform: [`translateX(${lado * 100}%)`, 'none'], opacity: [0, 1] }, opcoes);
+      telas.animate({ height: [`${alturaAntes}px`, `${entra.offsetHeight + 6}px`] }, opcoes); // +6: padding de .telas
+    }
+    $('aba-entrar').onclick = () => mostrar('entrar');
+    $('aba-cadastro').onclick = () => mostrar('cadastro');
+    $('ir-esqueci').onclick = () => {
+      $('form-esqueci').elements.email.value = $('form-entrar').elements.email.value;
+      mostrar('esqueci');
+    };
+    $('voltar-entrar').onclick = () => mostrar('entrar');
+    if (params.has('esqueci')) mostrar('esqueci', { limpar: false });
+
+    // PKCE (RFC 7636): o verificador nunca sai desta página até a troca do código; o servidor só vê o hash dele no login
+    const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    async function novoPkce() {
+      const verificador = base64url(crypto.getRandomValues(new Uint8Array(32)));
+      const desafio = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verificador)));
+      return { verificador, desafio };
+    }
+
+    async function postar(url, corpo) {
+      const resp = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.erro || 'Erro inesperado');
+      return dados;
+    }
+
+    // Envia o formulário com o botão travado; `acao` recebe os campos e decide o que fazer com a resposta
+    function aoEnviar(form, acao) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const botao = form.querySelector('button');
+        botao.disabled = true;
+        $('erro').textContent = '';
+        $('aviso').textContent = '';
+        try {
+          await acao(Object.fromEntries(new FormData(form)));
+        } catch (err) {
+          $('erro').textContent = err instanceof TypeError ? 'Sem conexão com o servidor' : err.message;
+        } finally {
+          botao.disabled = false;
+        }
+      });
+    }
+
+    // Botões dos provedores OAuth configurados no servidor (Twitch; Kick/YouTube nas fases 7b/7c)
+    async function irParaProvedor(provedor, modo) {
+      const aceite = $('form-cadastro').elements.aceite_termos;
+      if (modo === 'cadastrar' && !aceite.checked) {
+        $('erro').textContent = 'Marque o aceite da Política de Privacidade para criar a conta.';
+        return aceite.focus();
+      }
+      const { verificador, desafio } = await novoPkce();
+      sessionStorage.setItem('pkce_verificador', verificador); // sobrevive à ida e volta pelo provedor, só nesta aba
+      location.assign(`/auth/${provedor}?${new URLSearchParams({ modo, desafio, ...(modo === 'cadastrar' && { aceite: '1' }) })}`);
+    }
+    fetch('/auth/provedores').then((r) => r.json()).then((provedores) => {
+      for (const caixa of document.querySelectorAll('.provedores')) {
+        const modo = caixa.dataset.modo;
+        caixa.replaceChildren(...provedores.map((p) => {
+          const b = el('button', { type: 'button', className: p.id }, logoProvedor(p.id), `${modo === 'cadastrar' ? 'Criar conta' : 'Entrar'} com ${p.nome}`);
+          b.onclick = () => irParaProvedor(p.id, modo);
+          return b;
+        }));
+        caixa.previousElementSibling.hidden = !provedores.length;
+      }
+    }).catch(() => {});
+
+    // Login: 1. credenciais → código de uso único; 2. código + verificador → sessão (cookie)
+    aoEnviar($('form-entrar'), async (campos) => {
+      const { verificador, desafio } = await novoPkce();
+      const { codigo } = await postar('/auth/login', { ...campos, desafio });
+      await postar('/auth/token', { codigo, verificador });
+      location.assign('/conta');
+    });
+
+    // Cadastro não entra direto: a conta só faz login depois de confirmar o e-mail
+    aoEnviar($('form-cadastro'), async (campos) => {
+      const { mensagem } = await postar('/auth/cadastro', { ...campos, aceite_termos: true }); // checkbox chega como "on"
+      $('form-entrar').elements.email.value = campos.email;
+      $('form-cadastro').reset();
+      mostrar('entrar');
+      $('aviso').textContent = mensagem;
+    });
+
+    aoEnviar($('form-esqueci'), async (campos) => {
+      const { mensagem } = await postar('/auth/esqueci-senha', campos);
+      mostrar('entrar');
+      $('aviso').textContent = mensagem;
+    });
+  </script>
+</body>
+</html>

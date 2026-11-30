@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- O token está na URL: não vazar para outros sites via Referer -->
+  <meta name="referrer" content="no-referrer">
+  <title>Redefinir senha — TCG Scan</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/estilo.css">
+  <style>
+    :root { --largura: 420px; }
+    body { display: grid; place-items: center; padding: 24px 16px; }
+    main { width: 100%; padding: 0; display: grid; gap: 20px; }
+    .marca { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 40px; height: 40px; border-radius: var(--raio-md); }
+    h1 { font-size: 20px; margin: 0; }
+    p { margin: 0; color: var(--suave); font-size: 13.5px; }
+    .cartao { padding: 22px; display: grid; gap: 14px; }
+    form { display: grid; gap: 12px; }
+    label { display: grid; gap: 5px; font-size: 13px; color: var(--suave); font-weight: 500; }
+    input, button { padding: 9px 12px; }
+    #erro:not(:empty) {
+      color: var(--vermelho);
+      background: var(--vermelho-sutil);
+      border: 1px solid var(--vermelho-borda);
+      padding: 8px 10px;
+      border-radius: var(--raio-md);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="marca">
+      <img class="logo" src="/icons/simbolo.png" alt="">
+      <div><h1>Redefinir senha</h1><p>TCG Scan</p></div>
+    </div>
+    <div class="cartao">
+      <form id="form-senha">
+        <label>Senha nova <input name="senha" type="password" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <label>Repita a senha <input name="repetir" type="password" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <button class="primario"><i data-lucide="check"></i> Salvar senha nova</button>
+      </form>
+      <p>Ao salvar, você sai de todos os dispositivos e entra de novo com a senha nova.</p>
+      <div id="erro" role="alert"></div>
+    </div>
+  </main>
+
+  <script src="/comum.js"></script>
+  <script>
+    const token = new URLSearchParams(location.search).get('token');
+    history.replaceState(null, '', '/redefinir-senha'); // token fora do histórico (ele segue nesta variável)
+    if (!token) $('erro').textContent = 'Link incompleto. Peça outro em "Esqueci minha senha".';
+
+    $('form-senha').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const { senha, repetir } = Object.fromEntries(new FormData(e.target));
+      if (senha !== repetir) return ($('erro').textContent = 'As senhas não são iguais.');
+      const botao = e.target.querySelector('button');
+      botao.disabled = true;
+      try {
+        const resp = await fetch('/auth/redefinir-senha', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, senha }),
+        });
+        const dados = await resp.json();
+        if (!resp.ok) throw new Error(dados.erro || 'Erro inesperado');
+        location.replace(`/?aviso=${encodeURIComponent(dados.mensagem)}`);
+      } catch (err) {
+        $('erro').textContent = err instanceof TypeError ? 'Sem conexão com o servidor' : err.message;
+        botao.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
