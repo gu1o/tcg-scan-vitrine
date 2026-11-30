@@ -286,7 +286,10 @@
     socket.on('admin-status-salas', ({ salas_ativas: salas }) => {
       $('contagem-salas').textContent = salas.length ? `${salas.length} sala(s)` : '';
       const lista = $('salas');
-      if (!salas.length) return lista.replaceChildren(el('div', { className: 'painel vazio surge' }, 'Nenhuma sala ativa'));
+      if (!salas.length) {
+        if (!lista.querySelector('.vazio')) lista.replaceChildren(el('div', { className: 'painel vazio surge' }, 'Nenhuma sala ativa'));
+        return;
+      }
       const ids = new Set(salas.map((s) => s.streamerId));
       for (const n of [...lista.children]) if (!ids.has(n.dataset.id)) n.remove(); // inclui o "Nenhuma sala ativa"
       for (const s of salas) {
@@ -294,7 +297,7 @@
         const velho = [...lista.children].find((n) => n.dataset.id === s.streamerId);
         if (!velho) { novo.classList.add('surge'); lista.append(novo); continue; }
         const [n, v] = [[...novo.children], [...velho.children]];
-        for (let i = 0; i < 3; i++) v[i].replaceWith(n[i]);
+        for (let i = 0; i < 3; i++) if (!v[i].isEqualNode(n[i])) v[i].replaceWith(n[i]); // só o que mudou
         v[3].firstChild.textContent = n[3].firstChild.textContent; // barra: mesmo nó, só muda a largura
         v[3].querySelector('i').style.width = n[3].querySelector('i').style.width;
         velho.className = novo.className;

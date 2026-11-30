@@ -18,7 +18,7 @@ import re
 import sys
 import time
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 
 import psycopg
 
@@ -309,9 +309,12 @@ def trocar_snapshot(conn):
         )
 
 
+NUNCA = datetime.min.replace(tzinfo=timezone.utc)  # medio_atualizado_em é TIMESTAMPTZ (datetime com fuso)
+
+
 def ordem_rodizio(ofertas, datas, lote):
     """As `lote` cartas com oferta hoje cujo médio é o mais antigo (nunca buscado = primeiro); empate pelo id."""
-    return sorted(ofertas, key=lambda c: (datas.get(c) or datetime.min, c))[:lote]
+    return sorted(ofertas, key=lambda c: (datas.get(c) or NUNCA, c))[:lote]
 
 
 def rodizio_preco_medio(conn, ofertas, regras, intervalo):
@@ -418,7 +421,7 @@ Crawl-delay: 10
 
     # Rodízio do preço médio: nunca buscado primeiro, depois o mais antigo; só cartas com oferta hoje
     ofertas = {"a": (1, "/x"), "b": (1, "/x"), "c": (1, "/x"), "d": (1, "/x")}
-    datas = {"a": datetime(2026, 11, 10), "b": None, "c": datetime(2026, 11, 1), "z": None}
+    datas = {"a": datetime(2026, 11, 10, tzinfo=timezone.utc), "b": None, "c": datetime(2026, 11, 1, tzinfo=timezone.utc), "z": None}
     assert ordem_rodizio(ofertas, datas, 3) == ["b", "d", "c"], ordem_rodizio(ofertas, datas, 3)
     print("selftest ok")
 

@@ -291,16 +291,20 @@
     }
 
     /* 3. Grid Operacional Inferior (Links OBS + Conexões/Segurança) */
+    /* Mesmas colunas do resumo acima (links = 2 primeiras), para as bordas alinharem; os dois lados com a mesma altura */
     .grade-operacional {
       display: grid;
-      grid-template-columns: 1.55fr 1fr;
+      grid-template-columns: 230px 1fr 1fr;
       gap: 16px;
-      align-items: start;
     }
+    #links { grid-column: span 2; grid-template-rows: auto auto auto 1fr; }
+    #links .acoes-links { align-self: end; }
+    .coluna-lateral { align-content: start; }
     /* Conta pendente/desativada não tem links: a coluna da direita ocupa a largura toda */
     .grade-operacional:has(> #links[hidden]) { grid-template-columns: 1fr; }
-    @media (max-width: 860px) {
+    @media (max-width: 920px) {
       .grade-operacional { grid-template-columns: 1fr; }
+      #links { grid-column: auto; }
     }
 
     .cartao-bloco {
@@ -714,7 +718,7 @@
       $('secao-externas').hidden = !provedores.size;
       $('externas').replaceChildren(...[...provedores].map(([id, nome]) => {
         const acao = ligadas.has(id)
-          ? el('span', { className: 'ligada' }, el('span', { className: 'suave mono' }, `@${ligadas.get(id).login}`),
+          ? el('span', { className: 'ligada' }, el('span', { className: 'suave mono' }, `/${ligadas.get(id).login}`),
             el('button', { type: 'button', onclick: () => desconectar(id, nome, ligadas.get(id).email) }, 'Desconectar'))
           : el('button', { type: 'button', className: id, onclick: () => location.assign(`/auth/${id}?modo=vincular`) }, logoProvedor(id), `Conectar ${nome}`);
         return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao);
