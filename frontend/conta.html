@@ -821,55 +821,103 @@
           ? [opcao('provedor', `Usar o e-mail da ${nome}: ${emailProvedor}`, true), opcao('novo', 'Usar outro e-mail', false)]
           : [];
         const usarNovo = () => !emailProvedor || opcoes[1].querySelector('input').checked;
-        const atualizarEmail = () => { emailNovo.hidden = !usarNovo(); emailNovo.required = usarNovo(); };
+        // Sem e-mail da Twitch o campo já nasce aberto; escolhendo "outro e-mail" ele abre animado (estilo.css)
+        const caixaEmail = el('div', { className: 'campo-condicional' + (usarNovo() ? ' aberto' : '') }, el('div', {}, el('div', {}, emailNovo)));
+        const atualizarEmail = () => {
+          const abrir = usarNovo();
+          caixaEmail.classList.toggle('aberto', abrir);
+          emailNovo.required = abrir;
+          emailNovo.tabIndex = abrir ? 0 : -1;
+          if (abrir && emailProvedor) emailNovo.focus({ preventScroll: true });
+        };
         for (const o of opcoes) o.querySelector('input').onchange = atualizarEmail;
-        atualizarEmail();
+        emailNovo.required = usarNovo();
+        emailNovo.tabIndex = usarNovo() ? 0 : -1;
         repetir.oninput = senha.oninput = () => repetir.setCustomValidity(repetir.value && repetir.value !== senha.value ? 'As senhas não conferem' : '');
         for (const c of [emailNovo, senha, repetir]) enterConfirma(c);
+        // O modal fica aberto durante o envio: e-mail novo → o cartão do código empilha por cima deste
         const ok = await confirmar({
           titulo: `Desconectar a ${nome}?`, icone: 'unplug',
           conteudo: el('div', { className: 'campos' },
             el('p', { className: 'modal-texto' }, `Sua conta foi criada com a ${nome}. Para continuar entrando sem ela, defina um e-mail e uma senha. Seus links do Painel e do OBS continuam os mesmos.`),
-            el('div', { className: 'modal-texto', style: 'display:grid; gap:6px;' }, 'E-mail de acesso', ...opcoes, emailNovo),
+            el('div', { className: 'modal-texto', style: 'display:grid; gap:6px;' }, 'E-mail de acesso', ...opcoes, caixaEmail),
             el('label', { className: 'modal-texto' }, 'Senha (mínimo de 8 caracteres)', senha),
             el('label', { className: 'modal-texto' }, 'Repita a senha', repetir)),
           aviso: emailProvedor ? 'Outro e-mail recebe um código de confirmação.' : 'O e-mail recebe um código de confirmação.',
           botao: 'Continuar',
+          aoConfirmar: async (modal) => {
+            try {
+              const r = await api('/api/conta/desvincular',
+                json({ provedor, senha_nova: senha.value, ...(usarNovo() && { email: emailNovo.value }) }));
+              if (!r) return false;
+              return !r.pendente || empilharCodigo(modal, r.email, nome);
+            } catch (err) {
+              mostrarErro(err);
+              return false;
+            }
+          },
         });
-        if (!ok) return;
-        corpo = { provedor, senha_nova: senha.value, ...(usarNovo() && { email: emailNovo.value }) };
+        if (ok) concluirDesconexao(nome, false);
+        return;
       }
       try {
         const r = await api('/api/conta/desvincular', json(corpo));
-        if (!r) return;
-        if (r.pendente && !(await confirmarCodigo(r.email, nome))) return;
-        toast(contaAtual.tem_senha ? `${nome} desconectada.` : `${nome} desconectada. Agora você entra com e-mail e senha.`);
-        carregar().catch(mostrarErro);
+        if (r) concluirDesconexao(nome, true);
       } catch (err) {
         mostrarErro(err);
       }
     }
-    // Pede o código até acertar, cancelar ou o pedido expirar (410). true = desconectou.
-    async function confirmarCodigo(email, nome) {
-      for (;;) {
-        const campo = el('input', { className: 'codigo', inputMode: 'numeric', autocomplete: 'one-time-code',
-          pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000' });
-        enterConfirma(campo);
-        const ok = await confirmar({
-          titulo: 'Digite o código', icone: 'mail-check',
-          conteudo: el('div', { className: 'campos' },
-            el('p', { className: 'modal-texto' }, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 15 minutos.`),
-            campo),
-          aviso: `A ${nome} só é desconectada depois do código certo.`,
-          botao: 'Confirmar',
+    function concluirDesconexao(nome, tinhaSenha) {
+      toast(tinhaSenha ? `${nome} desconectada.` : `${nome} desconectada. Agora você entra com e-mail e senha.`);
+      carregar().catch(mostrarErro);
+    }
+    // Cartão do código empilhado sobre o do e-mail/senha (estilo.css .pilha). true = desconectou (o modal fecha);
+    // false = voltou (Voltar, Esc, código expirado ou tentativas demais): o cartão de baixo volta e dá para reenviar.
+    function empilharCodigo(modal, email, nome) {
+      const base = modal.querySelector('form');
+      const campo = el('input', { className: 'codigo', inputMode: 'numeric', autocomplete: 'one-time-code',
+        pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000' });
+      const voltar = el('button', { type: 'button' }, 'Voltar');
+      const enviar = el('button', { className: 'primario' }, 'Confirmar');
+      const cartao = el('form', { className: 'pilha' },
+        el('h3', {}, iconeLucide('mail-check'), 'Digite o código'),
+        el('p', { className: 'modal-texto' }, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 15 minutos.`),
+        campo,
+        el('p', { className: 'aviso' }, iconeLucide('triangle-alert'), `A ${nome} só é desconectada depois do código certo.`),
+        el('div', { className: 'acoes' }, voltar, enviar));
+      modal.append(cartao);
+      atualizarIcones();
+      cartao.offsetHeight; // aplica o estado inicial (100px abaixo, invisível) antes de animar
+      modal.classList.add('empilhado');
+      base.inert = true;
+      campo.focus({ preventScroll: true });
+
+      return new Promise((fim) => {
+        const desempilhar = () => {
+          modal.classList.remove('empilhado');
+          base.inert = false;
+          cartao.inert = true;
+          setTimeout(() => cartao.remove(), 700); // = --mola-duracao
+          fim(false);
+        };
+        voltar.onclick = desempilhar;
+        cartao.addEventListener('keydown', (e) => { // Esc volta um cartão, em vez de fechar o modal todo
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          desempilhar();
         });
-        if (!ok) return false;
-        const resp = await fetch('/api/conta/desvincular/confirmar', json({ codigo: campo.value }));
-        if (resp.ok) return true;
-        const { erro } = await resp.json().catch(() => ({}));
-        toast(erro || 'Não foi possível confirmar', 'erro');
-        if (resp.status !== 400) return false; // expirou, tentativas demais ou conflito: recomeçar pelo Desconectar
-      }
+        cartao.onsubmit = async (e) => {
+          e.preventDefault();
+          enviar.disabled = true;
+          const resp = await fetch('/api/conta/desvincular/confirmar', json({ codigo: campo.value })).catch(() => null);
+          enviar.disabled = false;
+          if (resp?.ok) return fim(true);
+          const { erro } = (await resp?.json().catch(() => null)) || {};
+          toast(erro || 'Não foi possível confirmar', 'erro');
+          if (resp?.status === 400) { campo.value = ''; campo.focus(); return; }
+          desempilhar(); // expirou, tentativas demais ou conflito: reenviar pelo cartão de baixo gera um código novo
+        };
+      });
     }
 
     // Exclusão: confirma com a senha (conta com e-mail e senha) ou com o nome do canal digitado (conta só da Twitch)

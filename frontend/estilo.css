@@ -360,10 +360,16 @@ button.perigo:hover:not(:disabled) {
 .aviso.erro { color: var(--vermelho); background: var(--vermelho-sutil); border-color: var(--vermelho-borda); }
 
 /* Modal de confirmação (confirmar() em comum.js; <dialog> nativo: Esc fecha, foco preso, fundo escurecido) */
+/* O <dialog> é só o palco: o cartão é o <form>, para outro cartão poder empilhar por cima (empilharCartao em conta.html) */
 .modal {
   width: min(440px, calc(100vw - 32px));
-  padding: 22px;
+  padding: 0;
   color: var(--texto);
+  background: none;
+  border: 0;
+}
+.modal > form {
+  padding: 22px;
   background: var(--superficie);
   border: 1px solid var(--borda-forte);
   border-radius: var(--raio-lg);
@@ -391,6 +397,49 @@ button.perigo:hover:not(:disabled) {
 .modal h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .modal .modal-texto { margin: 0; color: var(--suave); font-size: 13.5px; }
 .modal .acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+/* Mola como a do Motion (bounce 0.3, visualDuration 0.4), amostrada em linear(); o fim passa de 1 e volta (o "quique") */
+:root {
+  --mola: linear(0, 0.061, 0.201, 0.372, 0.543, 0.694, 0.816, 0.909, 0.973, 1.014, 1.036, 1.045, 1.045, 1.04, 1.033,
+    1.025, 1.018, 1.011, 1.006, 1.003, 1, 0.999, 0.998, 0.998, 1);
+  --mola-duracao: 0.7s;
+}
+
+/* Campo que aparece/some (motion.dev "clerk conditional field"): a altura abre empurrando o resto e o campo desce 8px
+   aparecendo; ao sumir só esmaece (o translate volta depois, já invisível). O padding interno deixa o anel de foco
+   fora do corte do overflow. */
+.campo-condicional { display: grid; grid-template-rows: 0fr; margin-top: -6px; transition: grid-template-rows var(--mola-duracao) var(--mola); }
+.campo-condicional.aberto { grid-template-rows: 1fr; }
+.campo-condicional > div { min-height: 0; overflow: hidden; margin: 0 -3px; }
+/* 9px no topo = 3px do anel + os 6px do gap da lista, que o margin-top -6px tira quando fechado */
+.campo-condicional > div > div { padding: 9px 3px 3px; }
+.campo-condicional input {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity var(--mola-duracao) var(--mola), transform 0s var(--mola-duracao);
+}
+.campo-condicional.aberto input {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--mola-duracao) var(--mola), transform var(--mola-duracao) var(--mola);
+}
+
+/* Cartão empilhado (motion.dev "clerk card stack"): o de baixo recua (0.95, -10px, 60%) e o novo sobe 100px aparecendo */
+/* Sem barra de rolagem enquanto o cartão de cima entra/sai (o <dialog> modal tem overflow: auto) */
+.modal:has(> form.pilha) { overflow: visible; }
+.modal > form { transition: transform var(--mola-duracao) var(--mola), opacity var(--mola-duracao) var(--mola); transform-origin: top center; }
+.modal > form.pilha {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+  grid-template-rows: auto auto auto auto 1fr;
+  opacity: 0;
+  transform: translateY(100px);
+}
+.modal > form.pilha .acoes { align-self: end; }
+.modal.empilhado > form:not(.pilha) { opacity: 0.6; transform: translateY(-10px) scale(0.95); }
+.modal.empilhado > form.pilha { opacity: 1; transform: none; }
 
 /* Botões OAuth (Twitch / Kick / YouTube) sem roxo */
 button.twitch,

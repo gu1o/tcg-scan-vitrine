@@ -81,7 +81,8 @@ function toast(texto, tipo = 'sucesso') {
 
 // Modal de confirmação no lugar do confirm() do navegador. Resolve true só em "Confirmar" (Esc/Cancelar = false);
 // o foco começa em Cancelar, então um Enter apressado não confirma. Tudo entra como texto/Node (nome de canal é input).
-function confirmar({ titulo, icone = 'circle-help', conteudo, aviso, botao = 'Confirmar', cancelar = 'Cancelar', perigo = false }) {
+// aoConfirmar(modal): opcional, roda com o modal aberto; false = continua aberto (ex.: erro, ou voltou do cartão empilhado)
+function confirmar({ titulo, icone = 'circle-help', conteudo, aviso, botao = 'Confirmar', cancelar = 'Cancelar', perigo = false, aoConfirmar }) {
   const modal = el('dialog', { className: 'modal' },
     el('form', { method: 'dialog' },
       el('h3', {}, iconeLucide(icone), titulo),
@@ -105,9 +106,15 @@ function confirmar({ titulo, icone = 'circle-help', conteudo, aviso, botao = 'Co
     modal.addEventListener('animationend', pronto, { once: true });
     setTimeout(pronto, 300);
   }
-  modal.querySelector('form').addEventListener('submit', (e) => {
+  modal.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    fechar(e.submitter?.value || '');
+    const valor = e.submitter?.value || '';
+    if (valor === 'confirmar' && aoConfirmar) {
+      e.submitter.disabled = true;
+      const seguir = await aoConfirmar(modal).finally(() => { e.submitter.disabled = false; });
+      if (!seguir) return;
+    }
+    fechar(valor);
   });
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
