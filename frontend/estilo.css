@@ -412,7 +412,7 @@ button.perigo:hover:not(:disabled) {
 .campo-condicional.aberto { grid-template-rows: 1fr; }
 .campo-condicional > div { min-height: 0; overflow: hidden; margin: 0 -3px; }
 /* 9px no topo = 3px do anel + os 6px do gap da lista, que o margin-top -6px tira quando fechado */
-.campo-condicional > div > div { padding: 9px 3px 3px; }
+.campo-condicional > div > div { display: grid; padding: 9px 3px 3px; } /* grid: o input estica como nos labels */
 .campo-condicional input {
   opacity: 0;
   transform: translateY(-8px);
