@@ -329,7 +329,7 @@
       return b;
     }
 
-    const ORIGEM = { email: 'E-mail', admin: 'Admin', twitch: 'Twitch' };
+    const ORIGEM = { email: 'E-mail', admin: 'Admin', twitch: 'Twitch', kick: 'Kick' };
     async function carregarStreamers() {
       const todos = await api('/api/admin/streamers');
       const pendentes = todos.filter((s) => s.status === 'pendente');

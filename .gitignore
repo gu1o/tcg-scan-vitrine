@@ -7,4 +7,5 @@ core-engine/scraper.log
 
 # Segredos (backend/.env tem CHAVE_CRIPTOGRAFIA; certs/ tem a chave TLS de dev)
 .env
+.env.*
 backend/certs/

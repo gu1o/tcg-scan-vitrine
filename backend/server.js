@@ -778,7 +778,7 @@ fastify.post('/auth/logout', async (req, reply) => {
 });
 
 // ---------------------------------------------------------------------------
-// Login com provedores OAuth (doc §9.4, Fase 7): Twitch agora; Kick e YouTube entram em PROVEDORES (Fases 7b/7c)
+// Login com provedores OAuth (doc §9.4, Fases 7 e 7b): Twitch e Kick; YouTube entra em PROVEDORES (Fase 7c)
 //   GET /auth/:provedor?modo=entrar|cadastrar|vincular&desafio=<PKCE>&aceite=1
 //     → cookie oauth_estado (state anti-CSRF + modo + desafio) e redireciona para o provedor
 //   GET /auth/:provedor/callback?code&state
@@ -786,7 +786,9 @@ fastify.post('/auth/logout', async (req, reply) => {
 //       entrar/cadastrar: acha ou cria a conta e emite o NOSSO código de uso único → /?codigo= (a página faz /auth/token)
 //       vincular: liga o provedor à conta da sessão atual → /conta
 // O token do provedor só serve para ler o usuário e é descartado: do provedor ficam só id, login, avatar e e-mail
-// (cifrado em contas_externas, oferecido ao desconectar a Twitch de uma conta sem senha).
+// (cifrado em contas_externas, oferecido ao desconectar o provedor de uma conta sem senha).
+// pkce: true = o provedor exige PKCE também entre o servidor e ele (Kick); o verificador vai no cookie oauth_estado
+// (HttpOnly), nunca na URL. emailVerificado: o provedor só devolve e-mail verificado (senão o desvincular pede código).
 // ---------------------------------------------------------------------------
 const COOKIE_OAUTH = 'oauth_estado';
 const VALIDADE_ESTADO_OAUTH_S = 600;
@@ -799,6 +801,7 @@ const PROVEDORES = {
     urlAutorizacao: 'https://id.twitch.tv/oauth2/authorize',
     urlToken: 'https://id.twitch.tv/oauth2/token',
     scope: 'user:read:email', // id/login/nome/avatar não pedem scope; o e-mail sim (a Twitch só devolve e-mail verificado)
+    emailVerificado: true,
     async lerUsuario(accessToken, clientId) {
       const resp = await fetch('https://api.twitch.tv/helix/users', {
         headers: { authorization: `Bearer ${accessToken}`, 'client-id': clientId },
@@ -809,6 +812,30 @@ const PROVEDORES = {
       if (!u) throw new Error('helix/users sem usuário');
       const email = normalizarEmail(u.email);
       return { idExterno: u.id, login: u.login, nome: u.display_name || u.login, avatar: u.profile_image_url,
+        email: REGEX_EMAIL.test(email) && email.length <= 255 ? email : null };
+    },
+  },
+  // docs.kick.com (conferido em 01/12/2026): PKCE obrigatório, client_secret também; user:read traz o e-mail, sem
+  // dizer se é verificado. A API não tem login separado do nome: o slug do canal é o próprio nome.
+  kick: {
+    nome: 'Kick',
+    clientId: process.env.KICK_CLIENT_ID,
+    clientSecret: process.env.KICK_CLIENT_SECRET,
+    urlAutorizacao: 'https://id.kick.com/oauth/authorize',
+    urlToken: 'https://id.kick.com/oauth/token',
+    scope: 'user:read',
+    pkce: true,
+    emailVerificado: false,
+    async lerUsuario(accessToken) {
+      const resp = await fetch('https://api.kick.com/public/v1/users', {
+        headers: { authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(TIMEOUT_PROVEDOR_MS),
+      });
+      if (!resp.ok) throw new Error(`public/v1/users respondeu ${resp.status}`);
+      const u = (await resp.json()).data?.[0];
+      if (!u?.user_id || !u.name) throw new Error('public/v1/users sem usuário');
+      const email = normalizarEmail(u.email);
+      return { idExterno: String(u.user_id), login: u.name, nome: u.name, avatar: u.profile_picture || null,
         email: REGEX_EMAIL.test(email) && email.length <= 255 ? email : null };
     },
   },
@@ -835,12 +862,14 @@ fastify.get('/auth/:provedor', async (req, reply) => {
   if (modo === 'cadastrar' && aceite !== '1') return voltarComErro(reply, destinoErro, 'É preciso aceitar a Política de Privacidade');
 
   const state = contas.novoToken();
+  const verificador = provedor.pkce ? contas.novoToken() : ''; // PKCE servidor↔provedor, separado do desafio da página
   // Lax: o cookie volta no redirecionamento do provedor (navegação GET de topo), mas não em requisições de outros sites
-  reply.header('set-cookie', `${COOKIE_OAUTH}=${state}.${modo}.${desafio}; Path=/auth; HttpOnly; SameSite=Lax; ` +
+  reply.header('set-cookie', `${COOKIE_OAUTH}=${state}.${modo}.${desafio}.${verificador}; Path=/auth; HttpOnly; SameSite=Lax; ` +
     `Max-Age=${VALIDADE_ESTADO_OAUTH_S}${COOKIE_SEGURO ? '; Secure' : ''}`);
   const url = new URL(provedor.urlAutorizacao);
   url.search = new URLSearchParams({
     client_id: provedor.clientId, redirect_uri: urlRetorno(nome), response_type: 'code', scope: provedor.scope, state,
+    ...(provedor.pkce && { code_challenge: contas.desafioPkce(verificador), code_challenge_method: 'S256' }),
   });
   return reply.redirect(url.toString());
 });
@@ -849,7 +878,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
   const nome = req.params.provedor;
   const provedor = Object.hasOwn(PROVEDORES, nome) ? PROVEDORES[nome] : null;
   if (!provedor || !provedorConfigurado(provedor)) return reply.code(404).send();
-  const [stateCookie, modo, desafio] = (contas.lerCookie(req.headers.cookie, COOKIE_OAUTH) || '').split('.');
+  const [stateCookie, modo, desafio, verificador] = (contas.lerCookie(req.headers.cookie, COOKIE_OAUTH) || '').split('.');
   const destinoErro = modo === 'vincular' ? '/conta' : '/';
   const { code, state, error: erroProvedor } = req.query;
   if (erroProvedor) return voltarComErro(reply, destinoErro, `Login com ${provedor.nome} cancelado`);
@@ -866,6 +895,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
       body: new URLSearchParams({
         client_id: provedor.clientId, client_secret: provedor.clientSecret, code: String(code || ''),
         grant_type: 'authorization_code', redirect_uri: urlRetorno(nome),
+        ...(provedor.pkce && { code_verifier: verificador || '' }),
       }),
       signal: AbortSignal.timeout(TIMEOUT_PROVEDOR_MS),
     });
@@ -884,7 +914,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
 
   if (modo === 'vincular') {
     const conta = await contaDaSessao(req.headers.cookie);
-    if (!conta) return voltarComErro(reply, '/', 'Entre na sua conta antes de conectar a Twitch');
+    if (!conta) return voltarComErro(reply, '/', `Entre na sua conta antes de conectar a ${provedor.nome}`);
     if (ligada[0] && ligada[0].streamer_id !== conta.id) {
       return voltarComErro(reply, '/conta', `Esta conta da ${provedor.nome} já está ligada a outro usuário`);
     }
@@ -903,7 +933,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
 
   let streamerId = ligada[0]?.streamer_id;
   if (streamerId) {
-    // Mantém login, avatar e nome em dia (o streamer pode ter trocado na Twitch). O nome só em conta criada pelo
+    // Mantém login, avatar e nome em dia (o streamer pode ter trocado no provedor). O nome só em conta criada pelo
     // provedor (sem senha): quem tem e-mail e senha escolhe o próprio nome em conta.html. O id nunca muda (vai nos links).
     await db.query('UPDATE contas_externas SET login = $1, email_cifrado = $2 WHERE provedor = $3 AND id_externo = $4',
       [usuario.login, emailCifrado, nome, usuario.idExterno]);
@@ -1105,7 +1135,7 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
   if (emUso.length) return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
   const dados = { email_cifrado: cofre.cifrar(email), email_indice: indice, senha_hash: await contas.hashSenha(senhaNova) };
 
-  if (email === emailProvedor) { // a Twitch só informa e-mail verificado: não precisa de código
+  if (email === emailProvedor && provedor.emailVerificado) { // e-mail já verificado pelo provedor (Twitch): sem código
     try {
       await aplicarDesvinculo(conta.id, nome, dados);
     } catch (err) {
@@ -1188,7 +1218,7 @@ async function estatisticasDoStreamer(id) {
 fastify.patch('/api/conta', async (req, reply) => {
   const conta = await contaDaSessao(req.headers.cookie);
   if (!conta) return reply.code(401).send({ erro: 'Não autenticado' });
-  if (!conta.tem_senha) return reply.code(403).send({ erro: 'O nome desta conta vem da Twitch: troque por lá' });
+  if (!conta.tem_senha) return reply.code(403).send({ erro: 'O nome desta conta vem do provedor (Twitch ou Kick): troque por lá' });
   const nomeCanal = typeof req.body?.nome_canal === 'string' ? req.body.nome_canal.trim() : '';
   if (!nomeCanal || nomeCanal.length > 100) return reply.code(400).send({ erro: 'Nome do canal obrigatório (até 100 caracteres)' });
   if (nomeCanal === conta.nome_canal) return reply.code(400).send({ erro: 'Este já é o nome do canal' });
