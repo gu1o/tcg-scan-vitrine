@@ -56,6 +56,12 @@
       display: grid;
       place-items: center;
       flex: none;
+      overflow: hidden;
+    }
+    .perfil-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
     .perfil-dados h2 {
       font-size: 18px;
@@ -631,7 +637,7 @@
       $('dado-canal').textContent = conta.nome_canal;
       mostrarEdicaoNome(conta);
       $('dado-email').textContent = conta.email || '—';
-      $('avatar-inicial').textContent = (conta.nome_canal || conta.id || 'T').trim()[0].toUpperCase();
+      mostrarAvatar(conta.nome_canal, conta.avatar_url);
       $('link-admin').hidden = !conta.admin;
 
       renderizarEstatisticas(conta.estatisticas);
@@ -696,7 +702,7 @@
         });
         if (!r) return;
         $('dado-canal').textContent = r.nome_canal;
-        $('avatar-inicial').textContent = r.nome_canal[0].toUpperCase();
+        if (!$('avatar-inicial').querySelector('img')) mostrarAvatar(r.nome_canal);
         mostrarEdicaoNome({ nome_canal_editavel: true, nome_canal_liberado_em: r.nome_canal_liberado_em });
         toast('Nome do canal atualizado.');
         editandoNome(false);
@@ -711,6 +717,15 @@
     if (params.has('vinculado')) toast('Conta conectada.');
     if (params.size) history.replaceState(null, '', '/conta');
 
+    // Foto do provedor (Twitch/Kick) quando houver, como no admin; senão (ou se a imagem falhar) a inicial do canal
+    function mostrarAvatar(nome, url) {
+      const caixa = $('avatar-inicial');
+      const inicial = () => caixa.replaceChildren((nome || 'T').trim()[0].toUpperCase());
+      if (!url?.startsWith('https://')) return inicial();
+      if (caixa.querySelector('img')?.src === url) return; // polling de 30 s: não recarrega a mesma foto
+      caixa.replaceChildren(el('img', { src: url, alt: '', referrerPolicy: 'no-referrer', onerror: inicial }));
+    }
+
     function mostrarExternas(conta) {
       const ligadas = new Map(conta.contas_externas.map((c) => [c.provedor, c]));
       const provedores = new Map(conta.provedores.map((p) => [p.id, p.nome]));
@@ -719,7 +734,8 @@
       $('externas').replaceChildren(...[...provedores].map(([id, nome]) => {
         const acao = ligadas.has(id)
           ? el('span', { className: 'ligada' }, el('span', { className: 'suave mono' }, `/${ligadas.get(id).login}`),
-            el('button', { type: 'button', onclick: () => desconectar(id, nome, ligadas.get(id).email) }, 'Desconectar'))
+            el('button', { type: 'button', onclick: () => desconectar(id, nome, ligadas.get(id).email,
+              [...ligadas.keys()].filter((p) => p !== id).map((p) => provedores.get(p))) }, 'Desconectar'))
           : el('button', { type: 'button', className: id, onclick: () => location.assign(`/auth/${id}?modo=vincular`) }, logoProvedor(id), `Conectar ${nome}`);
         return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao);
       }));
@@ -789,17 +805,26 @@
       if (ok) aceitarTermos();
     }
 
-    // Desconectar a Twitch. Conta com senha: confirma com a senha. Conta criada pela Twitch: define senha e e-mail
-    // (o da Twitch ou outro). E-mail novo recebe um código de 6 dígitos; a Twitch só sai depois do código certo.
+    // Desconectar um provedor. Conta com senha: confirma com a senha. Sem senha mas com outro provedor ligado: só confirma.
+    // Sem senha e só este provedor: define senha e e-mail (o do provedor ou outro). E-mail novo recebe um código de
+    // 6 dígitos; o provedor só sai depois do código certo.
     const json = (corpo) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
     const enterConfirma = (campo) => campo.addEventListener('keydown', (e) => { // Enter iria para o 1º botão (Cancelar)
       if (e.key !== 'Enter') return;
       e.preventDefault();
       campo.form.querySelector('button[value="confirmar"]').click();
     });
-    async function desconectar(provedor, nome, emailProvedor) {
+    async function desconectar(provedor, nome, emailProvedor, outras) {
       let corpo;
-      if (contaAtual.tem_senha) {
+      if (!contaAtual.tem_senha && outras.length) { // sem senha, mas outro provedor ligado: continua entrando por ele
+        const ok = await confirmar({
+          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
+          conteudo: `Você deixa de entrar com a ${nome} e continua entrando com a ${outras.join(' ou a ')}.`,
+          botao: 'Desconectar', perigo: true,
+        });
+        if (!ok) return;
+        corpo = { provedor };
+      } else if (contaAtual.tem_senha) {
         const senha = el('input', { type: 'password', autocomplete: 'current-password', maxLength: 200, required: true });
         enterConfirma(senha);
         const ok = await confirmar({

@@ -301,6 +301,12 @@ function negarAcesso(socket, motivo) {
 }
 
 io.on('connection', (socket) => {
+  // Todo evento recebe um objeto: o `= {}` dos handlers só cobre undefined, e um emit com null
+  // (42["join-room",null]) quebrava o destructuring fora de try e derrubava o processo inteiro.
+  socket.use((pacote, next) => {
+    if (pacote[1] === null || typeof pacote[1] !== 'object') pacote[1] = {};
+    next();
+  });
   socket.on('join-room', async ({ clientType, chaveAcesso } = {}) => {
     if (socket.data.clientType) return; // um join por socket, senão a contagem de conexões duplica
     if (clientType === 'admin') {
@@ -1061,7 +1067,8 @@ fastify.post('/api/conta/excluir', async (req, reply) => {
 });
 
 // Desconectar a Twitch (doc §9.14). Conta com senha: confirma com a senha e pronto.
-// Conta sem senha (criada pela Twitch): precisa virar conta de e-mail e senha antes, senão fica sem como entrar.
+// Conta sem senha com outro provedor ligado (Twitch + Kick): só confirma, ainda entra pelo outro.
+// Conta sem senha e só este provedor: precisa virar conta de e-mail e senha antes, senão fica sem como entrar.
 //   - e-mail = o da Twitch (já verificado por ela): aplica na hora;
 //   - e-mail novo: guarda o pedido e manda um código de 6 dígitos para ele; aplica em /desvincular/confirmar.
 // A sessão atual continua (não precisa entrar de novo). Avatar sai junto (vinha da Twitch).
@@ -1071,10 +1078,21 @@ const excedeuDesvinculoPorConta = contas.criarLimitador(5, 15 * 60_000);
 const hashCodigoDesvinculo = (streamerId, codigo) => contas.sha256(`${streamerId}:${codigo}`);
 
 // Numa transação: e-mail/senha na conta (se vierem) e o vínculo apagado. 23505 = e-mail já é de outra conta.
-async function aplicarDesvinculo(streamerId, provedor, dados) {
+// exigirOutra: só apaga se outro provedor continuar ligado (trava a conta: dois desvínculos ao mesmo tempo
+// não deixam a conta sem senha e sem provedor). false = não havia outro, nada mudou.
+async function aplicarDesvinculo(streamerId, provedor, dados, exigirOutra = false) {
   const cliente = await db.connect();
   try {
     await cliente.query('BEGIN');
+    if (exigirOutra) {
+      await cliente.query('SELECT 1 FROM streamers WHERE id = $1 FOR UPDATE', [streamerId]);
+      const { rows } = await cliente.query(
+        'SELECT 1 FROM contas_externas WHERE streamer_id = $1 AND provedor <> $2 LIMIT 1', [streamerId, provedor]);
+      if (!rows.length) {
+        await cliente.query('ROLLBACK');
+        return false;
+      }
+    }
     if (dados) {
       await cliente.query(
         `UPDATE streamers SET email_cifrado = $1, email_indice = $2, email_verificado = TRUE, senha_hash = $3 WHERE id = $4`,
@@ -1084,6 +1102,7 @@ async function aplicarDesvinculo(streamerId, provedor, dados) {
     await cliente.query('DELETE FROM contas_externas WHERE streamer_id = $1 AND provedor = $2', [streamerId, provedor]);
     await cliente.query('DELETE FROM desvinculos_pendentes WHERE streamer_id = $1', [streamerId]);
     await cliente.query('COMMIT');
+    return true;
   } catch (err) {
     await cliente.query('ROLLBACK');
     throw err;
@@ -1121,6 +1140,9 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
     if (email) avisarDesvinculo(email, provedor.nome);
     return { ok: true };
   }
+
+  // Sem senha, mas outro provedor continua ligado: ainda dá para entrar por ele, então não pede e-mail nem senha
+  if (await aplicarDesvinculo(conta.id, nome, null, true)) return { ok: true };
 
   if (typeof senhaNova !== 'string' || senhaNova.length < SENHA_MIN || senhaNova.length > SENHA_MAX) {
     return reply.code(400).send({ erro: `A senha precisa ter de ${SENHA_MIN} a ${SENHA_MAX} caracteres` });
@@ -1255,6 +1277,15 @@ fastify.setErrorHandler((err, req, reply) => {
   if (err.code === '22P02') return reply.code(404).send({ erro: 'Não encontrado' });
   if (!err.statusCode || err.statusCode >= 500) console.error(err);
   reply.code(err.statusCode || 500).send({ erro: err.statusCode && err.statusCode < 500 ? err.message : 'Erro interno' });
+});
+
+// Entrada malformada vira 400 antes das rotas (antes era 500): nenhuma rota recebe objeto/lista no corpo
+// ({"email": {...}} quebrava String()/regex), e byte nulo o Postgres recusa (22021). Vale para corpo, query e :params.
+fastify.addHook('preValidation', async (req, reply) => {
+  const valores = [req.body, req.query, req.params].flatMap((o) => (o && typeof o === 'object' ? Object.values(o) : []));
+  if (valores.some((v) => (v !== null && typeof v === 'object') || (typeof v === 'string' && v.includes('\0')))) {
+    return reply.code(400).send({ erro: 'Requisição inválida' });
+  }
 });
 
 // --- Admin (sessão do portal de uma conta com a flag admin; mutações protegidas pelo cookie SameSite=Lax) ---
@@ -1462,6 +1493,14 @@ async function migrarDadosCifrados() {
 
 // HSTS: o navegador passa a recusar HTTP neste domínio. Só em produção (em localhost travaria os outros apps locais)
 if (PRODUCAO) fastify.addHook('onSend', async (req, reply) => { reply.header('strict-transport-security', 'max-age=31536000'); });
+
+// Em todo ambiente: nenhuma página pode ir para iframe de outro site (clickjacking em /conta e /admin: clique
+// disfarçado em "Nova chave"/"Desativar"; o OBS abre o overlay direto, não em iframe) e o navegador não adivinha tipo.
+fastify.addHook('onSend', async (req, reply) => {
+  reply.header('x-frame-options', 'DENY');
+  reply.header('content-security-policy', "frame-ancestors 'none'");
+  reply.header('x-content-type-options', 'nosniff');
+});
 
 // Política nova (VERSAO_TERMOS mudou): avisa por e-mail quem ainda não aceitou, uma vez por versão. Só em produção
 // (ou AVISAR_POLITICA=1): o banco de dev é cópia do de produção, com e-mails reais. Contas sem e-mail (só Twitch)
