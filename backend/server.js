@@ -37,8 +37,10 @@ const INTERVALO_REEXIBIR_MS = 8000; // mesma carta parada na mesa não reanima o
 const FLUSH_TELEMETRIA_MS = 60_000;
 const STATUS_ADMIN_A_CADA_S = 2;
 // Aviso "carta não reconhecida" (só no painel): uma carta ficou na área TEMPO_VALIDACAO_MS sem ser reconhecida.
-// "Tem carta" = frame com MIN_PONTOS_CARTA pontos ORB (carta impressa ≈ 450-500, mesa lisa ≈ 0).
-// Calibrar com a webcam real: o terminal mostra os pontos de cada rajada.
+// "Tem carta" = frame com MIN_PONTOS_CARTA pontos ORB (teto 500, nfeatures do ORB). Calibrado em produção em
+// 15/12/2026: sem carta (mesa vazia, mão) 0-72, carta na tela do celular 460-478 (carta impressa ≈ 450-500 nos
+// testes locais). Sem amostra em produção de carta física, sleeve e playmat estampado: se o aviso disparar à toa
+// ou faltar, o log "rajada encerrada" mostra os pontos de cada rajada.
 const MIN_PONTOS_CARTA = 250;
 const TEMPO_VALIDACAO_MS = 3000;
 const ESPERA_RESPOSTAS_MS = 500; // no standby, o Python ainda pode estar respondendo os últimos frames
