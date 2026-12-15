@@ -212,6 +212,7 @@
     label.aceite input { margin-top: 3px; padding: 0; }
     .provedores { display: grid; gap: 8px; }
     .provedores:empty { display: none; }
+    .provedores .nota-provedor { margin: 0; font-size: 12px; color: var(--apagado); line-height: 1.45; }
     .ou { display: flex; align-items: center; gap: 10px; color: var(--apagado); font-size: 12px; }
     .ou::before, .ou::after { content: ''; flex: 1; border-top: 1px solid var(--borda); }
 
@@ -659,7 +660,7 @@
       });
     }
 
-    // Botões dos provedores OAuth configurados no servidor (Twitch e Kick; YouTube na fase 7c)
+    // Botões dos provedores OAuth configurados no servidor (Twitch, Kick e YouTube)
     async function irParaProvedor(provedor, modo) {
       const aceite = $('form-cadastro').elements.aceite_termos;
       if (modo === 'cadastrar' && !aceite.checked) {
@@ -677,7 +678,7 @@
           const b = el('button', { type: 'button', className: p.id }, logoProvedor(p.id), `${modo === 'cadastrar' ? 'Criar conta' : 'Entrar'} com ${p.nome}`);
           b.onclick = () => irParaProvedor(p.id, modo);
           return b;
-        }));
+        }), ...provedores.filter((p) => p.aviso).map((p) => el('p', { className: 'nota-provedor' }, p.aviso)));
         caixa.previousElementSibling.hidden = !provedores.length;
       }
     }).catch(() => {});

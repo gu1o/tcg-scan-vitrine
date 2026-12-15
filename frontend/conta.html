@@ -365,6 +365,7 @@
 
     .externa {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 10px;
       padding: 10px 12px;
@@ -373,6 +374,7 @@
       border-radius: var(--raio-md);
     }
     .externa .nome { flex: 1; font-weight: 600; }
+    .externa .nota-provedor { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--apagado); line-height: 1.45; }
     .externa button { width: auto; }
     .externa .ligada { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
     .modal .campos { display: grid; gap: 12px; }
@@ -717,7 +719,7 @@
     if (params.has('vinculado')) toast('Conta conectada.');
     if (params.size) history.replaceState(null, '', '/conta');
 
-    // Foto do provedor (Twitch/Kick) quando houver, como no admin; senão (ou se a imagem falhar) a inicial do canal
+    // Foto do provedor (Twitch/Kick/YouTube) quando houver, como no admin; senão (ou se a imagem falhar) a inicial do canal
     function mostrarAvatar(nome, url) {
       const caixa = $('avatar-inicial');
       const inicial = () => caixa.replaceChildren((nome || 'T').trim()[0].toUpperCase());
@@ -729,15 +731,19 @@
     function mostrarExternas(conta) {
       const ligadas = new Map(conta.contas_externas.map((c) => [c.provedor, c]));
       const provedores = new Map(conta.provedores.map((p) => [p.id, p.nome]));
+      const artigos = new Map(conta.provedores.map((p) => [p.id, p.artigo])); // 'a Twitch', 'o YouTube'
+      const comArtigo = (id) => `${artigos.get(id) || 'a'} ${provedores.get(id)}`;
       for (const id of ligadas.keys()) if (!provedores.has(id)) provedores.set(id, id);
       $('secao-externas').hidden = !provedores.size;
       $('externas').replaceChildren(...[...provedores].map(([id, nome]) => {
         const acao = ligadas.has(id)
           ? el('span', { className: 'ligada' }, el('span', { className: 'suave mono' }, `/${ligadas.get(id).login}`),
-            el('button', { type: 'button', onclick: () => desconectar(id, nome, ligadas.get(id).email,
-              [...ligadas.keys()].filter((p) => p !== id).map((p) => provedores.get(p))) }, 'Desconectar'))
+            el('button', { type: 'button', onclick: () => desconectar(id, nome, artigos.get(id) || 'a', ligadas.get(id).email,
+              [...ligadas.keys()].filter((p) => p !== id).map(comArtigo)) }, 'Desconectar'))
           : el('button', { type: 'button', className: id, onclick: () => location.assign(`/auth/${id}?modo=vincular`) }, logoProvedor(id), `Conectar ${nome}`);
-        return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao);
+        const aviso = !ligadas.has(id) && conta.provedores.find((p) => p.id === id)?.aviso; // o que o Google vai pedir (YouTube)
+        return el('div', { className: 'externa' }, el('span', { className: 'nome' }, nome), acao,
+          aviso ? el('p', { className: 'nota-provedor' }, aviso) : null);
       }));
     }
 
@@ -786,8 +792,8 @@
     // Pop-up da política nova: uma vez por carregamento da página. "Agora não" fecha e deixa o aviso fixo no topo.
     // Ao mudar VERSAO_TERMOS, trocar também as novidades abaixo (o e-mail de aviso sai do server.js).
     const NOVIDADES = [
-      'Contas criadas com a Twitch guardam o e-mail informado pela Twitch.',
-      'Agora dá para desconectar a Twitch e passar a entrar com e-mail e senha, em "Contas conectadas".',
+      'Agora dá para entrar com a Kick e com o YouTube, além da Twitch.',
+      'A Política de Privacidade passou a listar os dados recebidos da Kick e do YouTube.',
     ];
     let avisoTermosMostrado = false;
     async function avisarTermos() {
@@ -814,12 +820,13 @@
       e.preventDefault();
       campo.form.querySelector('button[value="confirmar"]').click();
     });
-    async function desconectar(provedor, nome, emailProvedor, outras) {
+    async function desconectar(provedor, nome, artigo, emailProvedor, outras) {
+      const oNome = `${artigo} ${nome}`; // 'a Twitch', 'o YouTube'
       let corpo;
       if (!contaAtual.tem_senha && outras.length) { // sem senha, mas outro provedor ligado: continua entrando por ele
         const ok = await confirmar({
-          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
-          conteudo: `Você deixa de entrar com a ${nome} e continua entrando com a ${outras.join(' ou a ')}.`,
+          titulo: `Desconectar ${oNome}?`, icone: 'unplug',
+          conteudo: `Você deixa de entrar com ${oNome} e continua entrando com ${outras.join(' ou ')}.`,
           botao: 'Desconectar', perigo: true,
         });
         if (!ok) return;
@@ -828,9 +835,9 @@
         const senha = el('input', { type: 'password', autocomplete: 'current-password', maxLength: 200, required: true });
         enterConfirma(senha);
         const ok = await confirmar({
-          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
+          titulo: `Desconectar ${oNome}?`, icone: 'unplug',
           conteudo: el('div', { className: 'campos' },
-            el('p', { className: 'modal-texto' }, `Você deixa de entrar com a ${nome} e continua entrando com seu e-mail e senha.`),
+            el('p', { className: 'modal-texto' }, `Você deixa de entrar com ${oNome} e continua entrando com seu e-mail e senha.`),
             el('label', { className: 'modal-texto' }, 'Digite sua senha para confirmar', senha)),
           botao: 'Desconectar', perigo: true,
         });
@@ -843,7 +850,7 @@
         const senha = el('input', { type: 'password', autocomplete: 'new-password', minLength: 8, maxLength: 200, required: true });
         const repetir = el('input', { type: 'password', autocomplete: 'new-password', minLength: 8, maxLength: 200, required: true });
         const opcoes = emailProvedor
-          ? [opcao('provedor', `Usar o e-mail da ${nome}: ${emailProvedor}`, true), opcao('novo', 'Usar outro e-mail', false)]
+          ? [opcao('provedor', `Usar o e-mail d${oNome}: ${emailProvedor}`, true), opcao('novo', 'Usar outro e-mail', false)]
           : [];
         const usarNovo = () => !emailProvedor || opcoes[1].querySelector('input').checked;
         // Sem e-mail da Twitch o campo já nasce aberto; escolhendo "outro e-mail" ele abre animado (estilo.css)
@@ -862,9 +869,9 @@
         for (const c of [emailNovo, senha, repetir]) enterConfirma(c);
         // O modal fica aberto durante o envio: e-mail novo → o cartão do código empilha por cima deste
         const ok = await confirmar({
-          titulo: `Desconectar a ${nome}?`, icone: 'unplug',
+          titulo: `Desconectar ${oNome}?`, icone: 'unplug',
           conteudo: el('div', { className: 'campos' },
-            el('p', { className: 'modal-texto' }, `Sua conta foi criada com a ${nome}. Para continuar entrando sem ela, defina um e-mail e uma senha. Seus links do Painel e do OBS continuam os mesmos.`),
+            el('p', { className: 'modal-texto' }, `Sua conta foi criada com ${oNome}. Para continuar entrando sem ela, defina um e-mail e uma senha. Seus links do Painel e do OBS continuam os mesmos.`),
             el('div', { className: 'modal-texto', style: 'display:grid; gap:6px;' }, 'E-mail de acesso', ...opcoes, caixaEmail),
             el('label', { className: 'modal-texto' }, 'Senha (mínimo de 8 caracteres)', senha),
             el('label', { className: 'modal-texto' }, 'Repita a senha', repetir)),
@@ -875,30 +882,30 @@
               const r = await api('/api/conta/desvincular',
                 json({ provedor, senha_nova: senha.value, ...(usarNovo() && { email: emailNovo.value }) }));
               if (!r) return false;
-              return !r.pendente || empilharCodigo(modal, r.email, nome);
+              return !r.pendente || empilharCodigo(modal, r.email, oNome);
             } catch (err) {
               mostrarErro(err);
               return false;
             }
           },
         });
-        if (ok) concluirDesconexao(nome, false);
+        if (ok) concluirDesconexao(nome, artigo, false);
         return;
       }
       try {
         const r = await api('/api/conta/desvincular', json(corpo));
-        if (r) concluirDesconexao(nome, true);
+        if (r) concluirDesconexao(nome, artigo, true);
       } catch (err) {
         mostrarErro(err);
       }
     }
-    function concluirDesconexao(nome, tinhaSenha) {
-      toast(tinhaSenha ? `${nome} desconectada.` : `${nome} desconectada. Agora você entra com e-mail e senha.`);
+    function concluirDesconexao(nome, artigo, tinhaSenha) {
+      toast(tinhaSenha ? `${nome} desconectad${artigo}.` : `${nome} desconectad${artigo}. Agora você entra com e-mail e senha.`);
       carregar().catch(mostrarErro);
     }
     // Cartão do código empilhado sobre o do e-mail/senha (estilo.css .pilha). true = desconectou (o modal fecha);
     // false = voltou (Voltar, Esc, código expirado ou tentativas demais): o cartão de baixo volta e dá para reenviar.
-    function empilharCodigo(modal, email, nome) {
+    function empilharCodigo(modal, email, oNome) {
       const base = modal.querySelector('form');
       const campo = el('input', { className: 'codigo', inputMode: 'numeric', autocomplete: 'one-time-code',
         pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000' });
@@ -908,7 +915,7 @@
         el('h3', {}, iconeLucide('mail-check'), 'Digite o código'),
         el('p', { className: 'modal-texto' }, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 15 minutos.`),
         campo,
-        el('p', { className: 'aviso' }, iconeLucide('triangle-alert'), `A ${nome} só é desconectada depois do código certo.`),
+        el('p', { className: 'aviso' }, iconeLucide('triangle-alert'), `${oNome[0].toUpperCase()}${oNome.slice(1)} só é desconectad${oNome[0]} depois do código certo.`),
         el('div', { className: 'acoes' }, voltar, enviar));
       modal.append(cartao);
       atualizarIcones();

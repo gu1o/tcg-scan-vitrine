@@ -47,7 +47,7 @@
     <!-- Rascunho técnico: revisar com assessoria jurídica e preencher os campos entre colchetes antes de publicar.
          Mudou o texto → atualizar a data abaixo e VERSAO_TERMOS em backend/server.js (o aceite registra a versão). -->
     <h1>Política de Privacidade</h1>
-    <p class="suave mono">TCG Scan · versão de 30/11/2026</p>
+    <p class="suave mono">TCG Scan · versão de 15/12/2026</p>
 
     <p>Esta política explica quais dados pessoais o TCG Scan trata, para quê e quais são os seus direitos,
        conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").</p>
@@ -62,8 +62,10 @@
         <thead><tr><th>Dado</th><th>Finalidade</th><th>Base legal (LGPD art. 7º)</th></tr></thead>
         <tbody>
           <tr><td>Nome de usuário e nome do canal</td><td>Identificar sua conta e sua sala no painel e no overlay</td><td>Execução de contrato (V)</td></tr>
-          <tr><td>E-mail</td><td>Login e comunicações sobre a conta, incluindo o código de confirmação ao trocar o acesso pela Twitch por e-mail e senha</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>E-mail</td><td>Login e comunicações sobre a conta, incluindo o código de confirmação ao trocar o acesso pela Twitch, Kick ou YouTube por e-mail e senha</td><td>Execução de contrato (V)</td></tr>
           <tr><td>Dados da conta Twitch, se você entrar com a Twitch: identificador, nome de usuário, nome de exibição, foto de perfil e o e-mail que a Twitch informa</td><td>Entrar com a Twitch e, se você desconectar a Twitch de uma conta criada por ela, oferecer esse e-mail como e-mail de acesso. São apagados ao desconectar a Twitch</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>Dados da conta Kick, se você entrar com a Kick: identificador, nome de usuário (que também é o nome do canal), foto de perfil e o e-mail que a Kick informa</td><td>Entrar com a Kick e, se você desconectar a Kick de uma conta criada por ela, oferecer esse e-mail como e-mail de acesso. São apagados ao desconectar a Kick</td><td>Execução de contrato (V)</td></tr>
+          <tr><td>Dados do canal do YouTube, se você entrar com o YouTube: identificador do canal, nome do canal, identificador público (@) e foto do canal; e o e-mail da conta Google, se o Google o informar como verificado</td><td>Entrar com o YouTube e, se você desconectar o YouTube de uma conta criada por ele, oferecer esse e-mail como e-mail de acesso. São apagados ao desconectar o YouTube</td><td>Execução de contrato (V)</td></tr>
           <tr><td>Senha</td><td>Login. Guardamos apenas um resumo criptográfico (scrypt); a senha em si nunca é armazenada</td><td>Execução de contrato (V)</td></tr>
           <tr><td>Dados de uso: tempo com o painel aberto, tempo em ação e em espera, cartas reconhecidas, buscas manuais</td><td>Funcionamento, melhoria do reconhecimento e controle de custo de servidor</td><td>Legítimo interesse (IX)</td></tr>
           <tr><td>Data e versão do aceite desta política</td><td>Comprovar o aceite</td><td>Cumprimento de obrigação legal (II)</td></tr>
@@ -74,6 +76,21 @@
     <p><strong>Imagens da webcam:</strong> o painel envia apenas o recorte da área da carta. A imagem é comparada em memória
        com o catálogo e descartada; não gravamos nem compartilhamos frames da câmera.</p>
     <p>Não tratamos dados pessoais sensíveis (LGPD art. 5º, II).</p>
+
+    <h3>Login com Twitch, Kick e YouTube</h3>
+    <p>A autorização dada à Twitch, à Kick ou ao Google serve só para ler os dados da tabela acima no momento do login.
+       Não guardamos as chaves de acesso dessas plataformas: elas são usadas nessa leitura e descartadas.</p>
+    <p><strong>YouTube:</strong> o TCG Scan usa os Serviços de API do YouTube. Para descobrir qual é o seu canal, o Google
+       pede a permissão de visualizar a sua conta do YouTube, e a tela do Google descreve tudo o que essa permissão libera.
+       Lemos apenas o identificador, o nome, o @ e a foto do canal, uma vez a cada login. Não lemos vídeos, playlists,
+       inscrições, comentários nem atividade, e não compartilhamos esses dados com terceiros. Ao usar o login com o
+       YouTube, você concorda também com os <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos de Serviço do YouTube</a>,
+       e o Google trata os seus dados conforme a <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de Privacidade do Google</a>.
+       Você pode revogar o acesso do TCG Scan a qualquer momento nas
+       <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener">configurações de segurança da sua conta Google</a>.</p>
+    <p>O uso e a transferência, para qualquer outro aplicativo, de informações recebidas das APIs do Google seguem a
+       <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Política de Dados do Usuário dos Serviços de API do Google</a>,
+       incluindo os requisitos de Uso Limitado.</p>
 
     <h2>3. Cookies</h2>
     <p>Usamos um único cookie, <code>sessao</code>, estritamente necessário para manter você conectado (30 dias).
@@ -97,7 +114,7 @@
     <h2>6. Por quanto tempo guardamos</h2>
     <p>Enquanto a conta existir. Cadastros recusados são apagados na hora. Ao excluir a conta, os dados de
        identificação são apagados; os dados de uso podem ser mantidos de forma anonimizada para estatística.
-       Ao desconectar a Twitch, os dados recebidos dela são apagados.</p>
+       Ao desconectar a Twitch, a Kick ou o YouTube, os dados recebidos da plataforma são apagados.</p>
 
     <h2>7. Seus direitos (art. 18)</h2>
     <p>Você pode pedir confirmação e acesso aos seus dados, correção, anonimização, portabilidade, eliminação,

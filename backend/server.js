@@ -497,7 +497,7 @@ const DURACAO_SESSAO_DIAS = 30;
 const PRODUCAO = process.env.NODE_ENV === 'production';
 const COOKIE_SEGURO = Boolean(TLS) || PRODUCAO; // em produção o TLS pode terminar no proxy (Fase 9)
 const VALIDADE_CODIGO_S = 60;
-const VERSAO_TERMOS = '2026-11-30'; // data da política em privacidade.html; mudou o texto → nova versão
+const VERSAO_TERMOS = '2026-12-15'; // data da política em privacidade.html; mudou o texto → nova versão
 const SENHA_MIN = 8;
 const SENHA_MAX = 200; // scrypt de um corpo de 1 MB seria CPU de graça para quem quiser derrubar
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -784,7 +784,7 @@ fastify.post('/auth/logout', async (req, reply) => {
 });
 
 // ---------------------------------------------------------------------------
-// Login com provedores OAuth (doc §9.4, Fases 7 e 7b): Twitch e Kick; YouTube entra em PROVEDORES (Fase 7c)
+// Login com provedores OAuth (doc §9.4, Fases 7, 7b e 7c): Twitch, Kick e YouTube
 //   GET /auth/:provedor?modo=entrar|cadastrar|vincular&desafio=<PKCE>&aceite=1
 //     → cookie oauth_estado (state anti-CSRF + modo + desafio) e redireciona para o provedor
 //   GET /auth/:provedor/callback?code&state
@@ -793,7 +793,7 @@ fastify.post('/auth/logout', async (req, reply) => {
 //       vincular: liga o provedor à conta da sessão atual → /conta
 // O token do provedor só serve para ler o usuário e é descartado: do provedor ficam só id, login, avatar e e-mail
 // (cifrado em contas_externas, oferecido ao desconectar o provedor de uma conta sem senha).
-// pkce: true = o provedor exige PKCE também entre o servidor e ele (Kick); o verificador vai no cookie oauth_estado
+// pkce: true = PKCE também entre o servidor e o provedor (Kick exige; YouTube usa); o verificador vai no cookie oauth_estado
 // (HttpOnly), nunca na URL. emailVerificado: o provedor só devolve e-mail verificado (senão o desvincular pede código).
 // ---------------------------------------------------------------------------
 const COOKIE_OAUTH = 'oauth_estado';
@@ -802,6 +802,7 @@ const TIMEOUT_PROVEDOR_MS = 10_000;
 const PROVEDORES = {
   twitch: {
     nome: 'Twitch',
+    artigo: 'a', // 'a Twitch', 'o YouTube': as mensagens usam
     clientId: process.env.TWITCH_CLIENT_ID,
     clientSecret: process.env.TWITCH_CLIENT_SECRET,
     urlAutorizacao: 'https://id.twitch.tv/oauth2/authorize',
@@ -825,6 +826,7 @@ const PROVEDORES = {
   // dizer se é verificado. A API não tem login separado do nome: o slug do canal é o próprio nome.
   kick: {
     nome: 'Kick',
+    artigo: 'a',
     clientId: process.env.KICK_CLIENT_ID,
     clientSecret: process.env.KICK_CLIENT_SECRET,
     urlAutorizacao: 'https://id.kick.com/oauth/authorize',
@@ -845,9 +847,46 @@ const PROVEDORES = {
         email: REGEX_EMAIL.test(email) && email.length <= 255 ? email : null };
     },
   },
+  // Google OAuth 2.0 + OpenID: youtube.readonly é scope sensível (até o Google verificar o app: aviso de "app não
+  // verificado" e no máximo 100 usuários). id_externo = id do canal (UC...): numa conta Google com vários canais
+  // (contas de marca) o Google pede para escolher um, e cada canal vira uma conta externa própria.
+  youtube: {
+    nome: 'YouTube',
+    artigo: 'o',
+    // A tela do Google descreve tudo que youtube.readonly libera (vídeos, playlists, atividade) e o texto não muda no
+    // Google Cloud: o portal mostra este aviso junto do botão para o streamer saber o que de fato é lido
+    aviso: 'O Google vai pedir para ver sua conta do YouTube e mostrar tudo o que essa permissão libera. O TCG Scan lê só o nome e a foto do canal: nada de vídeos, playlists ou atividade. Marque a caixa do YouTube na tela do Google para continuar.',
+    clientId: process.env.YOUTUBE_CLIENT_ID,
+    clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+    urlAutorizacao: 'https://accounts.google.com/o/oauth2/v2/auth',
+    urlToken: 'https://oauth2.googleapis.com/token',
+    scope: 'openid email https://www.googleapis.com/auth/youtube.readonly',
+    pkce: true,
+    emailVerificado: true, // só guarda e-mail com email_verified = true
+    async lerUsuario(accessToken) {
+      const opcoes = { headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(TIMEOUT_PROVEDOR_MS) };
+      const [respCanal, respPerfil] = await Promise.all([
+        fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', opcoes),
+        fetch('https://openidconnect.googleapis.com/v1/userinfo', opcoes),
+      ]);
+      // 403 = o usuário desmarcou a caixa do YouTube na tela do Google (consentimento granular): token sem o scope
+      if (respCanal.status === 403) throw new ErroProvedor('Para entrar com o YouTube, marque a caixa "Visualize sua conta do YouTube" na tela do Google. O TCG Scan lê só o nome e a foto do canal.');
+      if (!respCanal.ok) throw new Error(`youtube/v3/channels respondeu ${respCanal.status}`);
+      const canal = (await respCanal.json()).items?.[0];
+      if (!canal?.id) throw new ErroProvedor('Esta conta Google não tem canal no YouTube');
+      const perfil = respPerfil.ok ? await respPerfil.json() : {};
+      const email = perfil.email_verified === true ? normalizarEmail(perfil.email) : '';
+      const nome = canal.snippet?.title || canal.id;
+      const avatar = canal.snippet?.thumbnails?.medium?.url || canal.snippet?.thumbnails?.default?.url || null;
+      return { idExterno: canal.id, login: canal.snippet?.customUrl || nome, nome, avatar,
+        email: REGEX_EMAIL.test(email) && email.length <= 255 ? email : null };
+    },
+  },
 };
+// Erro com mensagem para mostrar ao usuário (o resto vira "Não foi possível falar com o provedor")
+class ErroProvedor extends Error {}
 const provedorConfigurado = (p) => Boolean(p?.clientId && p.clientSecret);
-const provedoresAtivos = () => Object.entries(PROVEDORES).filter(([, p]) => provedorConfigurado(p)).map(([id, p]) => ({ id, nome: p.nome }));
+const provedoresAtivos = () => Object.entries(PROVEDORES).filter(([, p]) => provedorConfigurado(p)).map(([id, p]) => ({ id, nome: p.nome, artigo: p.artigo, aviso: p.aviso }));
 fastify.get('/auth/provedores', async () => provedoresAtivos()); // o portal só mostra botão de provedor configurado
 const urlRetorno = (provedor) => `${URL_PUBLICA}/auth/${provedor}/callback`; // registrar igual no provedor
 
@@ -909,8 +948,9 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
     const { access_token: accessToken } = await resp.json();
     usuario = await provedor.lerUsuario(accessToken, provedor.clientId);
   } catch (err) {
+    if (err instanceof ErroProvedor) return voltarComErro(reply, destinoErro, err.message);
     console.error(`OAuth ${nome}:`, err.message);
-    return voltarComErro(reply, destinoErro, `Não foi possível falar com a ${provedor.nome}. Tente de novo.`);
+    return voltarComErro(reply, destinoErro, `Não foi possível falar com ${provedor.nome}. Tente de novo.`);
   }
   reply.header('set-cookie', `${COOKIE_OAUTH}=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0`);
   const emailCifrado = usuario.email ? cofre.cifrar(usuario.email) : null;
@@ -920,9 +960,9 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
 
   if (modo === 'vincular') {
     const conta = await contaDaSessao(req.headers.cookie);
-    if (!conta) return voltarComErro(reply, '/', `Entre na sua conta antes de conectar a ${provedor.nome}`);
+    if (!conta) return voltarComErro(reply, '/', `Entre na sua conta antes de conectar ${provedor.artigo} ${provedor.nome}`);
     if (ligada[0] && ligada[0].streamer_id !== conta.id) {
-      return voltarComErro(reply, '/conta', `Esta conta da ${provedor.nome} já está ligada a outro usuário`);
+      return voltarComErro(reply, '/conta', `Esta conta d${provedor.artigo} ${provedor.nome} já está ligada a outro usuário`);
     }
     try {
       await db.query(
@@ -931,7 +971,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
         [nome, usuario.idExterno, conta.id, usuario.login, emailCifrado]);
     } catch (err) {
       if (err.code !== '23505') throw err; // UNIQUE (streamer_id, provedor): já tem outra conta desse provedor
-      return voltarComErro(reply, '/conta', `Sua conta já tem outra ${provedor.nome} conectada`);
+      return voltarComErro(reply, '/conta', `Sua conta já tem outra conta d${provedor.artigo} ${provedor.nome} conectada`);
     }
     await db.query('UPDATE streamers SET avatar_url = COALESCE(avatar_url, $1) WHERE id = $2', [usuario.avatar, conta.id]);
     return reply.redirect('/conta?vinculado=1');
@@ -949,7 +989,7 @@ fastify.get('/auth/:provedor/callback', async (req, reply) => {
   } else {
     // Conta nova só com o aceite da política, dado na aba "Criar conta" antes de ir para o provedor
     if (modo !== 'cadastrar') {
-      return voltarComErro(reply, '/', `Nenhuma conta ligada a esta ${provedor.nome}. Use a aba "Criar conta".`);
+      return voltarComErro(reply, '/', `Nenhuma conta ligada a esta conta d${provedor.artigo} ${provedor.nome}. Use a aba "Criar conta".`);
     }
     streamerId = await criarContaOAuth(nome, usuario);
   }
@@ -1112,10 +1152,10 @@ async function aplicarDesvinculo(streamerId, provedor, dados, exigirOutra = fals
 }
 
 const ERRO_EMAIL_EM_USO = 'Este e-mail já é usado por outra conta. Escolha outro.';
-function avisarDesvinculo(email, nomeProvedor) {
-  enviarEmail(email, `${nomeProvedor} desconectada da sua conta no TCG Scan`, {
-    titulo: `${nomeProvedor} desconectada`,
-    paragrafos: [`A ${nomeProvedor} foi desconectada da sua conta. Daqui em diante, entre com este e-mail e a sua senha.`],
+function avisarDesvinculo(email, { nome, artigo }) {
+  enviarEmail(email, `${nome} desconectad${artigo} da sua conta no TCG Scan`, {
+    titulo: `${nome} desconectad${artigo}`,
+    paragrafos: [`${artigo.toUpperCase()} ${nome} foi desconectad${artigo} da sua conta. Daqui em diante, entre com este e-mail e a sua senha.`],
     botao: { texto: 'Abrir minha conta', url: `${URL_PUBLICA}/conta` },
     nota: 'Se não foi você, redefina a senha em "Esqueci minha senha" e escreva para contato@tcg-scan.com.',
   });
@@ -1137,7 +1177,7 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
     if (!(await contas.senhaConfere(senha, rows[0]?.senha_hash))) return reply.code(403).send({ erro: 'Senha incorreta' });
     await aplicarDesvinculo(conta.id, nome, null);
     const email = cofre.decifrar(conta.email_cifrado);
-    if (email) avisarDesvinculo(email, provedor.nome);
+    if (email) avisarDesvinculo(email, provedor);
     return { ok: true };
   }
 
@@ -1149,7 +1189,7 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
   }
   const emailProvedor = cofre.decifrar(ligada.email_cifrado);
   const email = emailBruto == null || emailBruto === '' ? emailProvedor : normalizarEmail(emailBruto);
-  if (!email) return reply.code(400).send({ erro: `A ${provedor.nome} não informou um e-mail. Informe um e-mail.` });
+  if (!email) return reply.code(400).send({ erro: `${provedor.artigo.toUpperCase()} ${provedor.nome} não informou um e-mail. Informe um e-mail.` });
   if (email.length > 255 || !REGEX_EMAIL.test(email)) return reply.code(400).send({ erro: 'E-mail inválido' });
   const indice = cofre.indice(email);
   // Conta logada pedindo: dizer que o e-mail está em uso não ajuda quem quer descobrir contas (limite acima)
@@ -1164,7 +1204,7 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
       if (err.code === '23505') return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
       throw err;
     }
-    avisarDesvinculo(email, provedor.nome);
+    avisarDesvinculo(email, provedor);
     return { ok: true };
   }
 
@@ -1180,7 +1220,7 @@ fastify.post('/api/conta/desvincular', async (req, reply) => {
   enviarEmail(email, `Seu código no TCG Scan: ${codigo}`, {
     titulo: 'Confirme seu novo e-mail',
     paragrafos: [
-      `Para desconectar a ${provedor.nome} e passar a entrar com este e-mail e senha, digite este código na página da sua conta:`,
+      `Para desconectar ${provedor.artigo} ${provedor.nome} e passar a entrar com este e-mail e senha, digite este código na página da sua conta:`,
       codigo,
       `O código vale por ${VALIDADE_CODIGO_DESVINCULO_MIN} minutos.`,
     ],
@@ -1215,7 +1255,7 @@ fastify.post('/api/conta/desvincular/confirmar', async (req, reply) => {
     if (err.code === '23505') return reply.code(409).send({ erro: ERRO_EMAIL_EM_USO });
     throw err;
   }
-  avisarDesvinculo(cofre.decifrar(pedido.email_cifrado), PROVEDORES[pedido.provedor]?.nome || pedido.provedor);
+  avisarDesvinculo(cofre.decifrar(pedido.email_cifrado), PROVEDORES[pedido.provedor] || { nome: pedido.provedor, artigo: 'a' });
   return { ok: true };
 });
 
@@ -1240,7 +1280,7 @@ async function estatisticasDoStreamer(id) {
 fastify.patch('/api/conta', async (req, reply) => {
   const conta = await contaDaSessao(req.headers.cookie);
   if (!conta) return reply.code(401).send({ erro: 'Não autenticado' });
-  if (!conta.tem_senha) return reply.code(403).send({ erro: 'O nome desta conta vem do provedor (Twitch ou Kick): troque por lá' });
+  if (!conta.tem_senha) return reply.code(403).send({ erro: 'O nome desta conta vem do provedor (Twitch, Kick ou YouTube): troque por lá' });
   const nomeCanal = typeof req.body?.nome_canal === 'string' ? req.body.nome_canal.trim() : '';
   if (!nomeCanal || nomeCanal.length > 100) return reply.code(400).send({ erro: 'Nome do canal obrigatório (até 100 caracteres)' });
   if (nomeCanal === conta.nome_canal) return reply.code(400).send({ erro: 'Este já é o nome do canal' });
@@ -1517,7 +1557,7 @@ async function avisarPoliticaNova() {
     const ok = await enviarEmail(cofre.decifrar(s.email_cifrado), 'Novidades no TCG Scan e Política de Privacidade atualizada', {
       titulo: 'Novidades no TCG Scan',
       paragrafos: [
-        'Contas criadas com a Twitch agora guardam o e-mail informado pela Twitch e podem desconectar a Twitch, passando a entrar com e-mail e senha.',
+        'Agora dá para entrar com a Kick e com o YouTube, além da Twitch.',
         'Por isso atualizamos a Política de Privacidade. No seu próximo acesso, leia a versão nova e aceite para continuar vendo seus links do Painel e do OBS. O Painel e o OBS já abertos continuam funcionando.',
       ],
       botao: { texto: 'Abrir minha conta', url: `${URL_PUBLICA}/conta` },

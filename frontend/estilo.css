@@ -444,6 +444,7 @@ button.perigo:hover:not(:disabled) {
 /* Botões OAuth (Twitch / Kick / YouTube) sem roxo */
 button.twitch,
 button.kick,
+button.youtube,
 .provedores button {
   background: var(--superficie-2);
   border-color: var(--borda-forte);
@@ -453,6 +454,7 @@ button.kick,
 
 button.twitch:hover:not(:disabled),
 button.kick:hover:not(:disabled),
+button.youtube:hover:not(:disabled),
 .provedores button:hover:not(:disabled) {
   border-color: var(--destaque);
   background: var(--destaque-sutil);
