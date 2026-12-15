@@ -4,7 +4,7 @@
    Diretrizes: Zero Roxo | Geometria Equilibrada (4px-10px) | Tema OBS Dark
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('/fontes.css');
 
 :root {
   /* Superfícies */
@@ -48,7 +48,7 @@
 
   /* Fontes */
   --font-display: 'Space Grotesk', system-ui, sans-serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Onest', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   --largura: 1200px;

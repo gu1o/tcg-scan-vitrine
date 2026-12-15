@@ -525,7 +525,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 function montarEmail({ titulo, paragrafos, botao, nota }) {
   const texto = ['Olá!', ...paragrafos, ...(botao ? [`${botao.texto}: ${botao.url}`] : []), ...(nota ? [nota] : []), '— TCG Scan']
     .join('\n\n');
-  const pilha = "'Plus Jakarta Sans',Segoe UI,Helvetica,Arial,sans-serif";
+  const pilha = "'Onest',Segoe UI,Helvetica,Arial,sans-serif";
   const fonte = `font-family:${pilha}`;
   const p = (t, cor = '#374151', tam = 15) => `<p style="margin:0 0 16px;${fonte};font-size:${tam}px;line-height:1.6;color:${cor}">${esc(t)}</p>`;
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -1460,6 +1460,8 @@ const ARQUIVOS_FRONTEND = {
   // Marca: versões leves geradas dos originais do Nano Banana (os .jfif de 1–2 MB não são servidos)
   'icons/simbolo.png': 'image/png', 'icons/favicon-32.png': 'image/png', 'icons/apple-touch-icon.png': 'image/png',
   'icons/logo-mono.png': 'image/png', 'icons/logo-mono-white.png': 'image/png',
+  'fontes.css': 'text/css; charset=utf-8', // Space Grotesk, Onest e JetBrains Mono servidas aqui, sem Google Fonts
+  'fontes/space-grotesk.woff2': 'font/woff2', 'fontes/onest.woff2': 'font/woff2', 'fontes/jetbrains-mono.woff2': 'font/woff2',
 };
 fastify.get('/', (req, reply) => reply.type(HTML).send(fs.createReadStream(path.join(PASTA_FRONTEND, 'index.html'))));
 function servirArquivo(arquivo, reply) {
@@ -1482,6 +1484,7 @@ fastify.get('/:arquivo', (req, reply) => {
   servirArquivo(`${arquivo}.html`, reply);
 });
 fastify.get('/icons/:arquivo', (req, reply) => servirArquivo(`icons/${req.params.arquivo}`, reply));
+fastify.get('/fontes/:arquivo', (req, reply) => servirArquivo(`fontes/${req.params.arquivo}`, reply));
 
 // Migrações idempotentes (o schema.sql só roda na primeira subida do volume). Banco fora do ar não impede o
 // reconhecimento de subir, mas o portal e o admin dão erro até o próximo boot com o banco no ar.

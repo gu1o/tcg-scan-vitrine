@@ -1,0 +1,5 @@
+/* Fontes servidas pelo próprio servidor (variáveis, subconjunto latin do Google Fonts, licença OFL).
+   Usado por estilo.css e overlay.html. */
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 500 700; font-display: swap; src: url('/fontes/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'Onest'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('/fontes/onest.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 800; font-display: swap; src: url('/fontes/jetbrains-mono.woff2') format('woff2'); }
