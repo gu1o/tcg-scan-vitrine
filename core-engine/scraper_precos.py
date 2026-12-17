@@ -1,11 +1,13 @@
 """Atualiza precos_principal e recria precos_snapshot de forma atômica. Rodar via CRON às 03:00.
 
-Uso:  python scraper_precos.py            (MYP_INTERVALO_S=5 MYP_LOTE_MEDIO=3000 MYP_CONTATO=email-ou-url opcionais)
+Uso:  python scraper_precos.py            (MYP_INTERVALO_S=5 MYP_LOTE_MEDIO=3000 MYP_PACOTE=10 MYP_CONTATO=email-ou-url opcionais)
       python scraper_precos.py --colecoes (só mostra qual edição da MYP casou com cada coleção, sem preços)
       python scraper_precos.py --selftest (parser + robots.txt, sem rede e sem banco)
 
 Fonte: MYP Cards (doc §8.1). A lista de edições (/pokemon/edicoes, ~11 páginas) dá o slug de cada coleção,
 casado pelo nome. A listagem da coleção (30 cartas por página) dá o menor preço de cada carta (~7 páginas).
+As menores ofertas são gravadas em pacotes de MYP_PACOTE coleções (padrão 10): se a rodada cair no meio, o que já
+veio fica em precos_principal e entra no snapshot da próxima troca.
 O "Preço médio" só está na página de cada carta (1 requisição por carta: o catálogo inteiro levaria ~24 h), então
 vai em rodízio: cada noite busca o de MYP_LOTE_MEDIO cartas (padrão 3000, ~4 h), as de médio mais antigo primeiro.
 Carta que nunca teve médio buscado fica com preco_medio = menor preço e o overlay diz "Menor oferta".
@@ -60,6 +62,7 @@ SLUGS_MYP = {
 }
 # Quantas páginas de carta (preço médio) por rodada; com o intervalo de 5 s, 3000 ≈ 4 h e o catálogo renova em ~6 dias
 LOTE_MEDIO = int(os.environ.get("MYP_LOTE_MEDIO", "3000"))
+PACOTE_COLECOES = max(1, int(os.environ.get("MYP_PACOTE", "10")))
 
 
 def baixar(url):
@@ -263,10 +266,14 @@ def main():
         cartas = conn.execute("SELECT id, colecao_id, numero, nome FROM cartas").fetchall()
         slugs = slugs_das_colecoes(conn, regras, intervalo)
         ofertas = {}  # carta_id: (menor oferta, caminho da página da carta)
-        for colecao in sorted({c[1] for c in cartas}):
-            slug = slugs.get(colecao)
-            if not slug:
-                continue
+        pacote = {}  # ofertas ainda não gravadas
+        colecoes = [c for c in sorted({c[1] for c in cartas}) if slugs.get(c)]
+        for i, colecao in enumerate(colecoes, 1):
+            if pacote and (i - 1) % PACOTE_COLECOES == 0:  # fecha o pacote anterior antes de abrir o próximo
+                gravar_ofertas(conn, pacote)
+                print(f"pacote gravado: {len(pacote)} cartas ({i - 1}/{len(colecoes)} coleções)")
+                pacote = {}
+            slug = slugs[colecao]
             try:
                 da_myp = precos_da_colecao(slug, regras, intervalo)
             except Exception as e:  # uma coleção com erro não derruba a rodada; mantém o preço de ontem
@@ -274,10 +281,21 @@ def main():
                 continue
             achadas = casar([(c[0], c[2], c[3]) for c in cartas if c[1] == colecao], da_myp)
             for carta_id, (_, _, minimo, caminho) in achadas.items():
-                ofertas[carta_id] = (minimo, caminho)
+                ofertas[carta_id] = pacote[carta_id] = (minimo, caminho)
             print(f"{colecao}: {len(achadas)}/{sum(c[1] == colecao for c in cartas)} cartas com preço na MYP")
+        gravar_ofertas(conn, pacote)
+        # Troca já com os menores preços: se a rodada morrer no meio do rodízio (~4 h), o dia não fica sem eles
+        trocar_snapshot(conn)
+        print(f"{len(ofertas)}/{len(cartas)} cartas atualizadas; snapshot recriado")
 
-        # Menor oferta de todas. O médio já buscado fica (o rodízio abaixo renova); quem nunca teve médio usa o menor
+        medios = rodizio_preco_medio(conn, ofertas, regras, intervalo)
+        trocar_snapshot(conn)
+        print(f"{medios} preços médios buscados; snapshot recriado")
+
+
+def gravar_ofertas(conn, ofertas):
+    """Grava (e commita) as menores ofertas. O médio já buscado fica (o rodízio renova); quem nunca teve médio usa o menor."""
+    if ofertas:
         conn.cursor().executemany(
             """INSERT INTO precos_principal AS p (carta_id, preco_minimo, preco_medio, preco_maximo, ultima_atualizacao)
                VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
@@ -289,14 +307,7 @@ def main():
                    ultima_atualizacao = EXCLUDED.ultima_atualizacao""",
             [(carta_id, minimo, minimo, minimo) for carta_id, (minimo, _) in ofertas.items()],
         )
-        conn.commit()
-        # Troca já com os menores preços: se a rodada morrer no meio do rodízio (~4 h), o dia não fica sem eles
-        trocar_snapshot(conn)
-        print(f"{len(ofertas)}/{len(cartas)} cartas atualizadas; snapshot recriado")
-
-        medios = rodizio_preco_medio(conn, ofertas, regras, intervalo)
-        trocar_snapshot(conn)
-        print(f"{medios} preços médios buscados; snapshot recriado")
+    conn.commit()
 
 
 def trocar_snapshot(conn):
