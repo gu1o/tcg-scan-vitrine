@@ -1,6 +1,9 @@
 // Helpers comuns das páginas (script clássico, sem build: define globais antes do script de cada página).
 const $ = (id) => document.getElementById(id);
 
+// anime.js (index e painel): quem pediu menos movimento no sistema vê tudo já no estado final
+if (window.anime && matchMedia('(prefers-reduced-motion: reduce)').matches) anime.engine.speed = 1000;
+
 // Cria elementos só com textContent: nome de canal e e-mail vêm de usuário, nunca vão para innerHTML
 function el(tag, props = {}, ...filhos) {
   const e = Object.assign(document.createElement(tag), props);

@@ -105,12 +105,11 @@
       background: var(--ambar-sutil);
       border: 1px solid var(--ambar-borda);
     }
-    #aviso.visivel { display: flex; animation: entrar 0.25s ease-out; }
+    #aviso.visivel { display: flex; animation: none; } /* entrada com anime.js (sem o surgir do role=status) */
     #aviso .icone { color: var(--ambar); display: grid; place-items: center; }
     #aviso strong { display: block; color: var(--destaque-2); font-size: 13.5px; }
     #aviso span { color: var(--suave); font-size: 12.5px; }
     #aviso button { margin-left: auto; flex: none; }
-    @keyframes entrar { from { opacity: 0; transform: translateY(-4px); } }
 
     .coluna { display: grid; gap: 16px; }
 
@@ -128,7 +127,7 @@
       display: grid;
       grid-template-columns: 96px 1fr;
       gap: 14px;
-      animation: entrar 0.3s ease-out;
+      perspective: 700px; /* a imagem gira em 3D ao chegar (anime.js) */
     }
     .carta img {
       width: 96px;
@@ -232,7 +231,7 @@
       visibility: visible;
       transition-delay: 0s;
     }
-    #opcoes-busca-manual button { animation: surgir 0.25s ease-out both; text-align: left; justify-content: flex-start; font-family: var(--font-mono); font-size: 12.5px; }
+    #opcoes-busca-manual button { text-align: left; justify-content: flex-start; font-family: var(--font-mono); font-size: 12.5px; }
   </style>
 </head>
 <body>
@@ -300,6 +299,7 @@
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/anime.min.js"></script>
   <script src="/comum.js"></script>
   <script>
     // Parâmetros de calibragem (doc §7)
@@ -365,6 +365,9 @@
     socket.on('carta-nao-reconhecida', () => {
       $('aviso').getAnimations().forEach((a) => a.cancel()); // aviso novo no meio da saída do anterior
       $('aviso').classList.add('visivel');
+      // Desce e balança de leve: chama o olho para a busca manual sem piscar a tela toda
+      anime.animate('#aviso', { opacity: [0, 1], translateY: [-6, 0], duration: 300, ease: 'outQuad' });
+      anime.animate('#aviso .icone', { rotate: [0, -14, 12, -8, 5, 0], duration: 650, delay: 120, ease: 'inOutSine' });
       palco.classList.add('alerta');
       clearTimeout(timerAviso);
       timerAviso = setTimeout(esconderAviso, AVISO_SOME_MS);
@@ -398,18 +401,30 @@
       esconderAviso();
       const origem = proximaOrigem;
       proximaOrigem = 'Câmera';
+      const preco = el('div', { className: 'preco-principal' }, brl(c.preco_medio));
       $('ultima-carta').replaceChildren(el('div', { className: 'carta' },
         el('img', { src: c.url_imagem, alt: c.nome }),
         el('div', {},
           el('h3', {}, c.nome),
           el('div', { className: 'meta' }, [c.numero, c.raridade].filter(Boolean).join(' · ')),
-          el('div', { className: 'preco-principal' }, brl(c.preco_medio)),
+          preco,
           el('div', { className: 'precos' },
             el('span', {}, `mín ${brl(c.preco_minimo)}`), el('span', {}, `máx ${brl(c.preco_maximo)}`)),
           el('span', { className: 'origem' }, origem))),
         el('div', { id: 'variacoes' }));
       exibida = { c, oculta: false };
       renderizarVariacoes();
+
+      // Carta chegando: imagem vira em 3D, textos entram em cascata, preço conta até o valor; reimpressões em seguida
+      anime.createTimeline({ defaults: { ease: 'outExpo' } })
+        .add('#ultima-carta .carta img', { rotateY: [-90, 0], scale: [0.85, 1], opacity: [0, 1], duration: 700, ease: 'outBack(1.3)' })
+        .add('#ultima-carta .carta > div > *', { opacity: [0, 1], translateX: [-12, 0], duration: 500, delay: anime.stagger(60) }, 120)
+        .add('#ultima-carta .variacao', { opacity: [0, 1], translateY: [10, 0], duration: 450, delay: anime.stagger(50) }, 300);
+      if (c.preco_medio != null) {
+        const n = { v: 0 };
+        anime.animate(n, { v: c.preco_medio, duration: 1000, delay: 200, ease: 'outExpo',
+          onUpdate: () => { preco.textContent = brl(n.v); } });
+      }
     });
 
     // Mesma arte em várias coleções (ex.: Arcanine Base Set / Base Set 2 / Legendary Collection): o motor não separa,
@@ -488,6 +503,7 @@
         for (const o of corpo.opcoes || []) {
           opcoes.append(el('button', { type: 'button', textContent: o.rotulo, onclick: () => buscarManual({ carta_id: o.id }) }));
         }
+        if (opcoes.children.length) anime.animate(opcoes.children, { opacity: [0, 1], translateY: [8, 0], duration: 350, ease: 'outQuad', delay: anime.stagger(50) });
       } catch (e) {
         proximaOrigem = 'Câmera';
         erro.textContent = 'Falha de conexão. Tente de novo.';

@@ -310,25 +310,13 @@
       font-size: 13.5px;
     }
 
-    /* Movimento */
-    .lp-hero > * { animation: surgir 0.6s cubic-bezier(.2, .7, .3, 1) both; }
-    .lp-hero > :nth-child(2) { animation-delay: 0.12s; }
-
+    /* Movimento (a entrada do hero e das seções ao rolar é com anime.js, no script) */
+    .obs-hud-demo { perspective: 600px; } /* a carta do preview gira em 3D ao trocar */
     .bloco-recurso, .faq-item { transition: translate 0.2s, border-color 0.2s, box-shadow 0.2s; }
     .bloco-recurso:hover { translate: 0 -3px; border-color: var(--borda-forte); }
     .bloco-recurso .icone-caixa { transition: background 0.25s; }
     .bloco-recurso:hover .icone-caixa { background: rgba(245, 158, 11, 0.2); }
     .faq-item:hover { border-color: var(--borda-forte); }
-
-
-    /* Seções entram ao rolar (só navegadores com scroll-driven animations; os outros mostram direto) */
-    @supports (animation-timeline: view()) {
-      .secao-lp .painel, .faq-item {
-        animation: surgir linear both;
-        animation-timeline: view();
-        animation-range: entry 0% entry 60%;
-      }
-    }
 
     footer.rodape {
       padding: 28px 0;
@@ -533,8 +521,35 @@
     </footer>
   </main>
 
+  <script src="/anime.min.js"></script>
   <script src="/comum.js"></script>
   <script>
+    // --- Movimento (anime.js): hero entra em cascata, números das métricas contam, blocos surgem ao rolar ---
+    const { animate, createTimeline, stagger } = anime;
+    createTimeline({ defaults: { ease: 'outExpo', duration: 900 } })
+      .add('.hero-tag, .hero-titulo, .hero-sub', { opacity: [0, 1], translateY: [24, 0], delay: stagger(90) })
+      .add('.metrica', { opacity: [0, 1], translateY: [16, 0], scale: [0.94, 1], delay: stagger(80) }, '-=650')
+      .add('.obs-preview', { opacity: [0, 1], translateY: [24, 0] }, '-=700')
+      .add('#acesso', { opacity: [0, 1], translateX: [32, 0] }, 150);
+    for (const b of document.querySelectorAll('.metrica b')) {
+      const texto = b.textContent;
+      const n = { t: 0 };
+      animate(n, { t: 1, duration: 1400, delay: 450, ease: 'outExpo',
+        onUpdate: () => { b.textContent = texto.replace(/\d+/g, (d) => Math.round(d * n.t)); } });
+    }
+    // Cada grade entra uma vez, quando 20% dela aparece; os cartões em cascata
+    const revelar = new IntersectionObserver((entradas) => {
+      for (const { target, isIntersecting } of entradas) {
+        if (!isIntersecting) continue;
+        revelar.unobserve(target);
+        animate(target.children, { opacity: [0, 1], translateY: [28, 0], duration: 800, ease: 'outExpo', delay: stagger(90) });
+      }
+    }, { threshold: 0.2 });
+    for (const grade of document.querySelectorAll('.secao-lp .grade-4, .secao-lp .grade-3, .faq-lista')) {
+      anime.set(grade.children, { opacity: 0 });
+      revelar.observe(grade);
+    }
+
     // Preview: o card entra, fica e recolhe em loop, como o overlay real, com cartas e preços do banco.
     // A imagem da próxima carta carrega e decodifica enquanto a atual está na tela: a troca nunca espera a rede
     // nem mostra a imagem anterior. Imagem que falha é pulada. Sem a API, o Charizard do HTML fica parado.
@@ -550,8 +565,6 @@
       const cartas = await fetch('/api/cartas-demo').then((r) => (r.ok ? r.json() : [])).catch(() => []);
       if (cartas.length < 2) return;
       const hud = document.querySelector('.obs-hud-demo');
-      const lento = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
-      const animar = (quadros, ms, easing) => hud.animate(quadros, { duration: ms * lento, easing, fill: 'forwards' }).finished;
       let proxima = carregarImagem(cartas[1].url_imagem);
       for (let i = 1; ; i++) {
         const c = cartas[i % cartas.length];
@@ -559,7 +572,7 @@
         proxima = carregarImagem(cartas[(i + 1) % cartas.length].url_imagem);
         if (!img) continue; // pula sem segurar a carta atual por mais uma volta
         await esperar(EXIBIR_DEMO_MS);
-        await animar({ opacity: [1, 0], transform: ['none', 'translateX(-24px)'] }, 450, 'ease-in');
+        await animate(hud, { opacity: 0, translateX: -24, duration: 450, ease: 'inQuad' });
         img.className = 'obs-carta-mock';
         img.alt = '';
         document.querySelector('.obs-carta-mock').replaceWith(img); // já decodificada: aparece no mesmo quadro
@@ -568,9 +581,12 @@
         // Mesma regra do overlay: sem médio maior que a menor oferta, mostra só a menor oferta
         const temMedio = c.preco_minimo < c.preco_medio;
         $('demo-rotulo').textContent = temMedio ? 'Preço médio' : 'Menor oferta';
-        $('demo-preco').textContent = reais(c.preco_medio);
+        const preco = { v: 0 }; // o preço "lê" de zero até o valor, como uma cotação chegando
+        animate(preco, { v: c.preco_medio, duration: 1100, delay: 150, ease: 'outExpo',
+          onUpdate: () => { $('demo-preco').textContent = reais(preco.v); } });
         $('demo-faixa').replaceChildren(...(temMedio ? ['menor oferta ', el('b', { style: 'color:var(--texto)' }, reais(c.preco_minimo))] : []));
-        await animar({ opacity: [0, 1], transform: ['translateX(-32px) scale(0.96)', 'none'] }, 600, 'cubic-bezier(.16, 1, .3, 1)');
+        animate(img, { rotateY: [-70, 0], duration: 800, ease: 'outBack(1.4)' });
+        await animate(hud, { opacity: [0, 1], translateX: [-32, 0], scale: [0.96, 1], duration: 700, ease: 'outExpo' });
       }
     }
     rodarDemo();

@@ -1459,6 +1459,7 @@ const ARQUIVOS_FRONTEND = {
   'index.html': HTML, 'conta.html': HTML, 'redefinir-senha.html': HTML, 'privacidade.html': HTML, 'painel.html': HTML, 'overlay.html': HTML, 'admin.html': HTML,
   'estilo.css': 'text/css; charset=utf-8', 'comum.js': 'text/javascript; charset=utf-8',
   'lucide.min.js': 'text/javascript; charset=utf-8', // lucide 1.60.0 (dist/umd), servido localmente
+  'anime.min.js': 'text/javascript; charset=utf-8', // anime.js 5.1.0 (MIT, dist/bundles/anime.umd.min.js), servido localmente
   // Marca: versões leves geradas dos originais do Nano Banana (os .jfif de 1–2 MB não são servidos)
   'icons/simbolo.png': 'image/png', 'icons/favicon-32.png': 'image/png', 'icons/apple-touch-icon.png': 'image/png',
   'icons/logo-mono.png': 'image/png', 'icons/logo-mono-white.png': 'image/png',
